@@ -360,16 +360,23 @@ dependencies). Two details carry it, and both had to be corrected:
   amount proportional to depth. That projection (`FLOOR_DROP`, `FLOOR_FLAT`) is
   what makes the weave read as recessed behind the rim rather than painted
   across the opening.
+- **Nothing is translucent.** Every tone is an opaque shape in the layer order.
+  An earlier version painted a highlight arc at partial opacity over the floor,
+  and it read as a transparent curve rather than as light. Depth comes from
+  shading — the interior is darker because it faces away from the light, and
+  the drum wall darkens toward its base — not from blending.
+- **No stroke crosses the silhouette.** A stroked arc on the rim's front edge
+  pushed half its width past the outline and left notches at the sides.
 
-Three size tiers, because a 9x9 weave at 16px is under 2px of wire per thread
+Three size tiers, because a 22x22 weave at 16px is under 1px of wire per thread
 and fuses into a flat disc. Each tier was rendered at the sizes it is meant for
 and compared before being committed:
 
 | File | Weave | Use at |
 |---|---|---|
-| `logo.svg` | 9 × 9 | ≥ 128px |
-| `logo-compact.svg` | 7 × 7 | 48–128px |
-| `logo-icon.svg` | 5 × 5 | 16–48px, favicon |
+| `logo.svg` | 22 × 22 | ≥ 128px |
+| `logo-compact.svg` | 15 × 15 | 48–128px |
+| `logo-icon.svg` | 9 × 9 | 16–48px, favicon |
 | `logo-mono.svg` | single colour | stamps, one-colour print |
 
 `favicon.ico` carries 16, 32, 48 and 256px in one file. The dashboard serves all
