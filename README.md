@@ -1,5 +1,3 @@
-<img src="assets/logo.svg" alt="" width="88" align="right">
-
 # Diakrisis
 
 **An agent-to-agent firewall.** A neutral MCP gateway that stands between a
@@ -344,6 +342,8 @@ pixels on screen are the ones carrying meaning.
 ---
 
 ## The mark
+
+<img src="assets/logo-3d.png" alt="Diakrisis" width="260" align="right">
 
 A sieve, because it is the oldest filter there is and everyone already knows how
 one works: coarse material stays behind, only what is fine enough falls through.
