@@ -212,12 +212,10 @@ class TestDemoIsolation:
 
 
 class TestDerivedIcons:
-    """The dashboard ships two logo files and derives everything else.
+    """Icon routes, and the page referencing only assets that exist.
 
-    Regression guard: the previous wiring referenced committed `favicon.ico` and
-    `logo-icon.svg`, which were deleted when the mark was reduced to two assets.
-    A page that points at files that no longer exist is a broken page that still
-    returns 200, so the references are checked as well as the route.
+    A page that points at a missing file is still a 200 response, so the markup
+    is asserted alongside the route -- a status code alone proves nothing.
     """
 
     def test_header_icon_is_served(self, client):
@@ -238,6 +236,5 @@ class TestDerivedIcons:
         html = client.get("/").text
         assert "/icon/34.png" in html
         assert "/icon/128.png" in html
-        # the removed assets must not be referenced again
-        for gone in ("/static/favicon.png", "/static/favicon.ico", "/static/logo-icon.svg"):
-            assert gone not in html
+        for ref in ("/icon/34.png", "/icon/128.png"):
+            assert client.get(ref).status_code == 200

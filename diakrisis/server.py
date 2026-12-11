@@ -20,6 +20,7 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 from pydantic import ValidationError
 
+from . import __version__
 from .gateway import PIPELINE_ORDER, Gateway
 from .schemas import IntentEnvelope
 from .store import GatewayStore
@@ -344,18 +345,40 @@ def build_server(root: str | Path | None = None) -> MCPServer:
 
 
 def main(argv: list[str] | None = None) -> None:
-    import sys
+    """Console entry point and `python -m diakrisis`.
 
-    args = argv if argv is not None else sys.argv[1:]
-    root = os.environ.get("DIAKRISIS_HOME", DEFAULT_ROOT)
-    if "--http" in args:
+    With no arguments this speaks MCP over stdio, which is how an agent's local
+    MCP client consumes it. `--http` serves the operator dashboard and the
+    streamable-HTTP endpoint instead.
+    """
+    import argparse
+
+    ap = argparse.ArgumentParser(
+        prog="diakrisis",
+        description="An agent-to-agent firewall: a neutral MCP gateway between "
+        "personal agents and the channels where humans live.",
+    )
+    ap.add_argument(
+        "--http",
+        action="store_true",
+        help="serve the dashboard and streamable-HTTP MCP endpoint instead of stdio",
+    )
+    ap.add_argument(
+        "--port", type=int, default=8000, help="port for --http (default 8000)"
+    )
+    ap.add_argument(
+        "--home",
+        default=None,
+        help="state directory (default: $DIAKRISIS_HOME or ~/.diakrisis)",
+    )
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    args = ap.parse_args(argv)
+
+    root = args.home or os.environ.get("DIAKRISIS_HOME", DEFAULT_ROOT)
+    if args.http:
         from .web import run_http
 
-        port = 8000
-        for i, a in enumerate(args):
-            if a == "--port" and i + 1 < len(args):
-                port = int(args[i + 1])
-        run_http(root=root, port=port)
+        run_http(root=root, port=args.port)
         return
-    server = build_server(root)
-    server.run("stdio")
+
+    build_server(root).run("stdio")
