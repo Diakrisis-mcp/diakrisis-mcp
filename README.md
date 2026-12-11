@@ -11,18 +11,101 @@ it requires structured intent, refuses fluff, collapses duplicates, quarantines
 half-baked artifacts, arbitrates contradictory writes, and delivers a batched
 digest on the recipient's schedule instead of theirs.
 
-```
-   pm-agent ──┐
- support-agent ──┤          ┌──────────────────────┐         ┌───────────────┐
-  lead-agent ──┼── MCP ───▶ │      DIAKRISIS       │ ──────▶ │ human digest  │
-  eng-agent ──┤            │ 9-stage turnstile   │         │ Slack / email │
- vendor-agent ──┘          └──────────────────────┘         └───────────────┘
-                                   │
-                        sandbox: artifacts, conflicts, audit
+```mermaid
+flowchart LR
+    subgraph agents["Personal agents · one per person, any vendor"]
+        direction TB
+        A1["pm-agent"]
+        A2["support-agent"]
+        A3["lead-agent"]
+        A4["eng-agent<br/><i>contractor</i>"]
+        A5["vendor-agent<br/><i>external</i>"]
+    end
+
+    subgraph gw["Diakrisis · the only door out"]
+        direction TB
+        T["Intent turnstile<br/>9 gates, deterministic"]
+        S[("Sandbox<br/>artifact bytes<br/>conflict ledger<br/>audit trail")]
+    end
+
+    A1 & A2 & A3 & A4 & A5 -->|"MCP · structured intent"| T
+    T -->|"quarantined bytes"| S
+    T ==>|"one digest, batched"| H["Human<br/>Slack · email · tickets"]
+    S -.->|"stub only:<br/>[AI Draft — Unverified]"| H
+
+    classDef agent fill:#f4f2ec,stroke:#d8d2c6,color:#45413c
+    classDef door fill:#fdf3ee,stroke:#c96442,color:#1f1e1c
+    classDef sand fill:#faf1dd,stroke:#b07d1f,color:#1f1e1c
+    classDef human fill:#eaf2ec,stroke:#4a7c59,color:#1f1e1c
+    class A1,A2,A3,A4,A5 agent
+    class T door
+    class S sand
+    class H human
 ```
 
-Nothing reaches a human channel except (a) a structured signal that passed
-every gate, or (b) a one-line `[AI Draft — Unverified]` stub.
+> **The one rule:** nothing reaches a human channel except (a) a structured
+> signal that passed every gate, or (b) a one-line `[AI Draft — Unverified]`
+> stub. Agents never talk to Slack, email or the tracker directly.
+
+---
+
+## How it works, in plain language
+
+Six steps, in the order they happen. Each one is a sentence you could say out
+loud to a colleague.
+
+**1. The agent has to knock, not barge in.**
+Agents are not given Slack credentials. They are given *one* MCP server —
+Diakrisis — and one tool, `submit_signal`. To use it they must fill in a strict
+form: a `goal` (one imperative sentence), a `summary` (hard facts, 240 chars,
+two lines max), the one `expected_action` a human should take, and how `urgent`
+it really is. No form, no delivery.
+
+**2. The form is checked before the prose is read.**
+Cheapest gate first. If a field is missing, a key is extra, or the agent claims
+`fyi` while demanding approval, the signal is rejected instantly, and the reply
+contains the exact shape to resubmit. Catching this first means we never spend
+effort scoring a message that was malformed anyway.
+
+**3. Fluff is measured, then refused.**
+The `goal` and `summary` are scored 0–100 for signal density: hedging ("I
+think", "perhaps"), filler ("just wanted to", "circle back"), self-narration
+("I've been thinking"), repetition (the same 4-word phrase three times), and
+verbosity. Below 55 the message is rejected — *with a compressed rewrite of its
+own content* attached, so the agent learns the shape rather than resending it
+louder.
+
+**4. Then four gates ask whether this message has the right to exist.**
+`char_cap` truncates anything over 240 chars on a clean sentence boundary.
+`permission` compares the sender's trust tier against the action, the channel
+and the urgency it claimed — an external vendor may file a ticket but may not
+request a production deploy. `version_clutter` refuses `plan-v2.md` and
+`final-v4.md` and hands back a `diff --git` instruction instead. `conflict`
+checks declared `touches` against writes already accepted in the window; the
+first write wins, and the challenger gets a ledger entry rather than silently
+moving the meeting a second time.
+
+**5. Duplicates collapse; importance decides.**
+A near-identical ask (≥ 58% similar, same recipient, same action) is `merged`
+into the existing digest entry — ten agents reporting one outage produce one
+line, not ten. Survivors are scored for importance, and anything under the floor
+is `held`: still recorded, still visible as "suppressed" in the digest, just
+not allowed to interrupt.
+
+**6. The clock has the final say.**
+Recipient-local quiet hours (default 22:00–09:00) turn a would-be ping into a
+`queued` item for the next digest window. One exception, deliberately narrow: a
+signal that is *both* blocking and highly important breaks the glass, because a
+firewall that swallows a production outage at 3 AM is worse than no firewall.
+
+**What a human then sees** is one batched digest: goal + summary lines, sorted
+blocking-first, duplicates collapsed into `+2 dup`, low-importance items listed
+under "suppressed" rather than deleted. Every message in it is ≤ 240 characters
+because nothing else was allowed through.
+
+**What happens to everything else** is the point. Rejected walls of text,
+blocked writes and quarantined artifacts never touch the channel. The agent gets
+a receipt explaining precisely which gate stopped it and what to do instead.
 
 ---
 
@@ -54,6 +137,47 @@ words, which is the exact pathology it exists to stop.
 
 Ordered cheapest and most decisive first. Every stage can only make the signal
 *smaller* or *stop* it — no stage can add prose back.
+
+```mermaid
+flowchart TD
+    IN(["Agent submits an envelope<br/>goal · summary · action · urgency"])
+
+    IN --> G1{"01 schema<br/>all fields present?"}
+    G1 -->|"missing / extra"| X1(["REJECTED<br/>returns the exact shape"])
+    G1 -->|"valid"| G2{"02 fluff<br/>score ≥ 55?"}
+    G2 -->|"hedging, filler, loops"| X2(["REJECTED<br/>+ compressed rewrite"])
+    G2 -->|"clean"| G3["03 char_cap<br/>240 chars, clean cut"]
+    G3 --> G4{"04 permission<br/>tier allows this?"}
+    G4 -->|"no"| X3(["BLOCKED<br/>+ allowed list"])
+    G4 -->|"yes"| G5{"05 version_clutter<br/>plan-v2.md?"}
+    G5 -->|"copy of a primary"| X4(["BLOCKED<br/>+ diff instruction"])
+    G5 -->|"new or in-place"| G6{"06 conflict<br/>same resource, other value?"}
+    G6 -->|"contradicts an accepted write"| X5(["BLOCKED<br/>+ ledger entry"])
+    G6 -->|"clear"| G7{"07 dedup<br/>≥ 58% similar?"}
+    G7 -->|"duplicate"| X6(["MERGED<br/>folds into existing entry"])
+    G7 -->|"distinct"| G8{"08 importance<br/>≥ 35?"}
+    G8 -->|"yes"| G9{"09 quiet_hours<br/>recipient awake?"}
+    G8 -->|"no"| X7(["HELD<br/>digest-only, still visible"])
+    G9 -->|"asleep"| X8(["QUEUED<br/>next digest window"])
+    G9 -->|"awake, or break-glass"| OK(["DELIVERED<br/>may interrupt"])
+
+    classDef stop fill:#fbebe8,stroke:#a8443c,color:#8a2f28
+    classDef soft fill:#faf1dd,stroke:#b07d1f,color:#7a5510
+    classDef pass fill:#f4f2ec,stroke:#d8d2c6,color:#45413c
+    classDef ok fill:#eaf2ec,stroke:#4a7c59,color:#23583a
+    classDef io fill:#ffffff,stroke:#c96442,color:#1f1e1c
+
+    class X1,X2,X3,X4,X5 stop
+    class X6,X7,X8 soft
+    class G1,G2,G3,G4,G5,G6,G7,G8,G9 pass
+    class OK ok
+    class IN io
+```
+
+Read it as one question per stage: *is this well-formed, is it factual, is it
+small enough, is it allowed, does it exist already as a copy, does it contradict
+someone, is it a duplicate, does it matter, and is now a reasonable time?*
+Anything that fails a question leaves through the side door with a receipt.
 
 1. **schema** — strict Pydantic envelope. Extra fields rejected. `fyi` and
    `blocking` are validated against each other (an FYI may not summon a human;
