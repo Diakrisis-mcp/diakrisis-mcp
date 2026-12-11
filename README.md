@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" alt="" width="88" align="right">
+
 # Diakrisis
 
 **An agent-to-agent firewall.** A neutral MCP gateway that stands between a
@@ -338,6 +340,57 @@ and one you have to scroll through.
 colour — moss for delivered, amber for held/queued, slate for merged, rose for
 blocked/rejected. Low-chroma paper everywhere else, so the only saturated
 pixels on screen are the ones carrying meaning.
+
+---
+
+## The mark
+
+A sieve, because it is the oldest filter there is and everyone already knows how
+one works: coarse material stays behind, only what is fine enough falls through.
+That is the entire product, so the logo does not have to explain it.
+
+It is **generated geometry, not a drawing** (`assets/make_logo.py`, no
+dependencies). Two details carry it, and both had to be corrected:
+
+- **The weave is square.** Concentric rings crossed by radial spokes converge
+  on one centre point and read as a spider web. A real sieve is a square weave;
+  a sheared square has no implied centre.
+- **The mesh sits inside the drum.** Looking down into a cylinder at an angle
+  compresses the far half of the floor and shifts the whole plane down by an
+  amount proportional to depth. That projection (`FLOOR_DROP`, `FLOOR_FLAT`) is
+  what makes the weave read as recessed behind the rim rather than painted
+  across the opening.
+- **Nothing is translucent.** Every tone is an opaque shape in the layer order.
+  An earlier version painted a highlight arc at partial opacity over the floor,
+  and it read as a transparent curve rather than as light. Depth comes from
+  shading — the interior is darker because it faces away from the light, and
+  the drum wall darkens toward its base — not from blending.
+- **No stroke crosses the silhouette.** A stroked arc on the rim's front edge
+  pushed half its width past the outline and left notches at the sides.
+
+Three size tiers, because a 22x22 weave at 16px is under 1px of wire per thread
+and fuses into a flat disc. Each tier was rendered at the sizes it is meant for
+and compared before being committed:
+
+| File | Weave | Use at |
+|---|---|---|
+| `logo.svg` | 22 × 22 | ≥ 128px |
+| `logo-compact.svg` | 15 × 15 | 48–128px |
+| `logo-icon.svg` | 9 × 9 | 16–48px, favicon |
+| `logo-mono.svg` | single colour | stamps, one-colour print |
+
+`favicon.ico` carries 16, 32, 48 and 256px in one file. The dashboard serves all
+of these from `static/`; `assets/` holds the source and the generator.
+
+For contexts that want a photographic mark rather than a vector — a README
+banner, a slide, a store listing — `assets/logo-3d.png` is a **real render**,
+not a shaded SVG. `assets/render3d.py` models an actual laboratory test sieve:
+a thin steel band with a rolled edge, a fine screen clamped just below the rim,
+brushed stainless for the body. The drum, bore and edge are signed-distance
+geometry ray-marched per pixel; the screen is a procedural weave evaluated
+analytically, because a mesh that fine cannot be marched as individual wire
+without aliasing into noise. Dev-only (numpy + pillow, about a minute at
+1400px); the shipped SVG needs neither.
 
 ---
 

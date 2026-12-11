@@ -13,3 +13,6 @@ diakrisis-state/
 *.tmp
 .DS_Store
 node_modules/
+
+# 3D preview renders are generated; the source PNG is committed, temp ones are not
+assets/logo-3d-*.png

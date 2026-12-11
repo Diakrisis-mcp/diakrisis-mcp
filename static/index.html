@@ -4,6 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Diakrisis — Agent-to-Agent Firewall</title>
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/static/logo-icon.svg">
 <style>
   /* ---------------------------------------------------------------------
      Palette: warm paper, ink, terracotta. Deliberately low-chroma so the
@@ -65,10 +67,8 @@
   }
   .logo { display: flex; align-items: center; gap: 11px; }
   .glyph {
-    width: 32px; height: 32px; border-radius: 10px;
-    display: grid; place-items: center; color: #fff; font-size: 15px; font-weight: 700;
-    background: linear-gradient(145deg, #d97757, #b8573a);
-    box-shadow: 0 2px 8px rgba(201, 100, 66, .28);
+    width: 32px; height: 32px; display: block; border-radius: 8px;
+    filter: drop-shadow(0 2px 5px rgba(201, 100, 66, .22));
   }
   .logo h1 { margin: 0; font-family: var(--serif); font-size: 17px; font-weight: 600; letter-spacing: .1px; }
   .logo .sub { font-size: 11px; color: var(--faint); letter-spacing: .2px; margin-top: -1px; }
@@ -395,7 +395,7 @@
 <header class="top">
   <div class="top-inner">
     <div class="logo">
-      <div class="glyph">Δ</div>
+      <img class="glyph" src="/static/logo-icon.svg" alt="" width="32" height="32">
       <div>
         <h1>Diakrisis</h1>
         <div class="sub">agent-to-agent firewall · MCP gateway</div>
