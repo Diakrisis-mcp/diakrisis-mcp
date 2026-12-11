@@ -211,7 +211,7 @@ Verdicts: `delivered` · `queued` · `merged` · `held` · `blocked` · `rejecte
 ```bash
 git clone https://github.com/Diakrisis-mcp/diakrisis-mcp
 cd diakrisis-mcp
-python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+python -m venv .venv && .venv/bin/pip install -e ".[web,dev]"
 
 # 1. The dashboard + HTTP MCP endpoint (live preview on :8000)
 .venv/bin/python -m diakrisis --http --port 8000
@@ -258,6 +258,9 @@ DIAKRISIS_UNSAFE_PUBLIC_MCP=1 .venv/bin/python -m diakrisis --http
 A wildcard (`*`) is deliberately not supported: an unprotected MCP endpoint on
 a shared host is a remote-write primitive for any page that can reach it.
 
+The full wire contract — envelope, verdicts, MCP tool surface, HTTP operator
+API and every threshold — is in **[docs/API.md](docs/API.md)**.
+
 ### What the agent sees
 
 ```
@@ -277,7 +280,7 @@ contract is, so it fails at the sender rather than surprising the receiver.
 
 ---
 
-## The six failure modes, replayed
+## The failure modes, replayed
 
 The dashboard resets state before every run, so verdicts never bleed between
 iterations — three consecutive runs produce byte-identical counters (there is a
@@ -341,33 +344,6 @@ pixels on screen are the ones carrying meaning.
 
 ---
 
-## The mark
-
-<img src="assets/logo-3d.png" alt="Diakrisis" width="260" align="right">
-
-A sieve, because it is the oldest filter there is and everyone already knows how
-one works: coarse material stays behind, only what is fine enough falls through.
-That is the entire product, so the logo does not have to explain it.
-
-The mark is a photographically lit render of a real laboratory test sieve — a
-thin steel band with a rolled edge and a fine screen clamped just below the rim.
-It is geometry, ray-marched, not a drawing: shadows are traced, crevices darken
-by sampled ambient occlusion, and the steel is bright because it is polished
-metal rather than because it was filled with a grey.
-
-Two files carry it:
-
-| File | Size | Use |
-|---|---|---|
-| `assets/logo-3d.png` | 1256 × 815 | README, slides, store listings |
-| `assets/logo-512.png` | 512 × 512, transparent | avatars, favicons, app icons |
-
-`logo-512.png` is cropped from the same render, so the two can never drift
-apart. The dashboard derives its 128px header icon and its favicon from it at
-runtime; nothing else is shipped.
-
----
-
 ## Architecture
 
 ```
@@ -382,10 +358,10 @@ diakrisis/
   gateway.py    the 9-stage pipeline — the product
   server.py     MCP tool surface (stdio or streamable HTTP)
   web.py        Starlette app: /mcp + dashboard + JSON API
-  demo.py       five conflicting sub-agents and six scenarios
+  demo.py       5 conflicting sub-agents, 7 replayable scenarios
   store.py      atomic JSON state, audit log
 static/index.html  operator dashboard
-tests/          76 tests: unit, pipeline, MCP stdio, MCP HTTP
+tests/          94 tests: unit, pipeline, MCP stdio, MCP HTTP
 ```
 
 Persistence is a single atomic JSON document (`DIAKRISIS_HOME/state.json`).
@@ -397,7 +373,7 @@ operator needs to be able to `cat` the queue at 3 AM when an agent misbehaves.
 ## Testing
 
 ```bash
-.venv/bin/python -m pytest        # 61 tests: policy, pipeline, real MCP roundtrip
+.venv/bin/python -m pytest        # 94 tests: policy, pipeline, real MCP roundtrip
 ```
 
 `tests/test_mcp_protocol.py` spins up the actual server over stdio and drives
