@@ -7,6 +7,7 @@ conflict ledger, and the digest a human would actually receive.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from contextlib import asynccontextmanager
@@ -16,7 +17,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -27,6 +28,13 @@ from .server import build_server, get_gateway
 __all__ = ["create_app", "run_http"]
 
 STATIC_DIR = Path(__file__).parent.parent / "static"
+ASSETS_DIR = Path(__file__).parent.parent / "assets"
+
+# The dashboard needs a 34px header icon and a tab icon, but only two logo files
+# are shipped: the full 3D render and a 512px square cut from it. Both small
+# sizes are derived from the square at request time rather than committed, so
+# there is exactly one source of truth and nothing to keep in sync.
+ICON_SIZES = {34: "header", 128: "tab"}
 
 
 class _McpPathRewrite:
@@ -168,6 +176,19 @@ def create_app(root: str | Path | None = None) -> Starlette:
         res = gw.digest(recipient, markdown=True)
         return PlainTextResponse(res["markdown"])
 
+    async def icon(request: Request) -> Response:
+        """A 34px header mark or a 128px tab icon, derived from the one source."""
+        try:
+            px = int(request.path_params["size"])
+        except ValueError:
+            return Response(status_code=404)
+        if px not in ICON_SIZES or px > 512:
+            return Response(status_code=404)
+        data = _derived_icon(px)
+        if data is None:
+            return Response(status_code=404)
+        return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
     async def api_reset(_: Request) -> JSONResponse:
         gw.store.reset()
         return JSONResponse({"ok": True, "reset": True})
@@ -175,6 +196,7 @@ def create_app(root: str | Path | None = None) -> Starlette:
     routes = [
         Route("/", index),
         Route("/health", health),
+        Route("/icon/{size}.png", icon),
         Route("/api/state", api_state),
         Route("/api/scenarios", api_scenarios),
         Route("/api/demo", api_demo_all),
@@ -193,6 +215,33 @@ def create_app(root: str | Path | None = None) -> Starlette:
         )
 
     return Starlette(routes=routes, lifespan=lifespan, middleware=[Middleware(_McpPathRewrite, mcp_path="/mcp/")])
+
+
+_ICON_CACHE: dict[int, bytes] = {}
+
+
+def _derived_icon(size: int) -> bytes | None:
+    """Downscale assets/logo-512.png to `size` square, cached in memory.
+
+    Pillow is not a runtime dependency, so if it is absent the dashboard falls
+    back to the SVG-free default and the route 404s rather than crashing the
+    server. The icons are a convenience, not a contract.
+    """
+    if size in _ICON_CACHE:
+        return _ICON_CACHE[size]
+    source = ASSETS_DIR / "logo-512.png"
+    if not source.exists():
+        return None
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    with Image.open(source) as im:
+        out = im.convert("RGBA").resize((size, size), Image.LANCZOS)
+        buf = io.BytesIO()
+        out.save(buf, format="PNG")
+    _ICON_CACHE[size] = buf.getvalue()
+    return _ICON_CACHE[size]
 
 
 def _fallback_hosts(port: int) -> None:
