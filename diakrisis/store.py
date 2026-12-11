@@ -67,7 +67,8 @@ class GatewayStore:
             "artifacts": {},
             "audit": [],
             "seq": 0,
-            "rejected": {"count": 0, "chars": 0},
+            "rejected": {"count": 0, "chars": 0, "by_stage": {}},
+            "merges": 0,
         }
         return state
 
@@ -84,7 +85,8 @@ class GatewayStore:
             state.setdefault(key, {})
         state.setdefault("audit", [])
         state.setdefault("seq", 0)
-        state.setdefault("rejected", {"count": 0, "chars": 0})
+        state.setdefault("rejected", {"count": 0, "chars": 0, "by_stage": {}})
+        state.setdefault("merges", 0)
         # merge any newly-added config keys into older state files
         for k, v in DEFAULT_CONFIG.items():
             state["config"].setdefault(k, json.loads(json.dumps(v)))
@@ -244,21 +246,43 @@ class GatewayStore:
         return [a for a in self._state["artifacts"].values() if a.get("released")]
 
     # --------------------------------------------------------- rejections
-    def record_rejection(self, chars: int, sender: str = "") -> None:
+    def record_rejection(self, chars: int, sender: str = "", stage: str = "") -> None:
         """Rejected traffic never becomes a signal, but its *volume* matters.
 
         The headline promise of the product is "characters that never reached a
         human"; if we do not count what we stopped, that number is a half-truth.
+        The per-stage tally is what the dashboard renders as "stopped here".
         """
         with self._lock:
-            bucket = self._state.setdefault("rejected", {"count": 0, "chars": 0})
+            bucket = self._state.setdefault(
+                "rejected", {"count": 0, "chars": 0, "by_stage": {}}
+            )
+            bucket.setdefault("by_stage", {})
             bucket["count"] += 1
             bucket["chars"] += max(0, int(chars))
+            if stage:
+                bucket["by_stage"][stage] = bucket["by_stage"].get(stage, 0) + 1
+            self.save()
+
+    def record_merge(self) -> None:
+        """A merged duplicate never becomes a signal, so it needs its own tally.
+
+        Without this the dedup stage would always read zero on the dashboard,
+        which would make the most satisfying gate look like it never fires.
+        """
+        with self._lock:
+            self._state["merges"] = int(self._state.get("merges", 0)) + 1
             self.save()
 
     @property
-    def rejected(self) -> dict[str, int]:
-        return self._state.get("rejected", {"count": 0, "chars": 0})
+    def merges(self) -> int:
+        return int(self._state.get("merges", 0))
+
+    @property
+    def rejected(self) -> dict[str, Any]:
+        bucket = self._state.get("rejected", {"count": 0, "chars": 0, "by_stage": {}})
+        bucket.setdefault("by_stage", {})
+        return bucket
 
     # ------------------------------------------------------------ audit
     def audit(self, event: str, **fields: Any) -> None:
@@ -274,6 +298,24 @@ class GatewayStore:
     @property
     def audit_log(self) -> list[dict[str, Any]]:
         return self._state["audit"]
+
+    def reset(self) -> None:
+        """Wipe state back to factory defaults, bytes included.
+
+        The dashboard resets before every demo run so verdicts never mix across
+        iterations. Clearing the artifact directory matters: a stale
+        `plan.md` on disk would make the next run refuse `plan.md` as a
+        version copy of a file the operator can no longer see.
+        """
+        with self._lock:
+            self._state = self._load_fresh()
+            for child in self.artifacts_dir.iterdir():
+                if child.is_file():
+                    try:
+                        child.unlink()
+                    except OSError:
+                        pass
+            self.save()
 
     def snapshot(self) -> dict[str, Any]:
         """Read-only view for the dashboard."""

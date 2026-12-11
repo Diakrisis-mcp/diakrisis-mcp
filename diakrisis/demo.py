@@ -130,6 +130,20 @@ def _s1_voice_note() -> list[dict[str, Any]]:
     )
     return [
         {
+            "label": "pm-agent omits the required action field",
+            "raw": {
+                "sender": "pm-agent",
+                "recipient": "ilya",
+                "channel": "mcp",
+                "intent": {
+                    "goal": "Share thoughts on the pricing page",
+                    "summary": "Pricing page needs work before Friday.",
+                    "urgency": "normal",
+                },
+            },
+            "note": "Malformed envelope: the turnstile closes before it reads the prose.",
+        },
+        {
             "label": "pm-agent expands a 30s voice note into a wall of text",
             "envelope": _env(
                 "pm-agent", "ilya", "Share thoughts on pricing page", wall, "read",
@@ -143,12 +157,15 @@ def _s1_voice_note() -> list[dict[str, Any]]:
                 "pm-agent",
                 "ilya",
                 "Approve enterprise pricing tier before Friday launch.",
-                "Pricing page draft ready. Enterprise tier undecided; blocks Friday launch.",
+                "Pricing page draft ready. Enterprise tier undecided; blocks Friday "
+                "launch. Dana owns the pricing copy. Rollback path documented in the "
+                "launch runbook. Two partner integrations depend on this decision and "
+                "cannot start until the tier is signed off.",
                 "approve",
                 "high",
                 deadline_hours=54,
             ),
-            "note": "Same intent, 108 characters, one action, real deadline.",
+            "note": "Factual but 200+ characters; the cap compresses it on egress.",
         },
     ]
 
@@ -387,7 +404,176 @@ def _s6_permissions() -> list[dict[str, Any]]:
 # scenario, so pretending it is 03:00 local is the honest way to test it.
 NIGHT_CLOCK = "2026-12-11T00:30:00+00:00"  # 03:30 Europe/Moscow
 
+
+# --------------------------------------------------------------- the flood
+# Real inboxes do not receive one agent message; they receive twenty before
+# lunch. This scenario is the boring, realistic version of that: mostly noise,
+# a little duplication, one genuine blocker buried in the middle. It is what
+# makes the "time reclaimed" number on the dashboard an honest one rather than
+# a demo-parity trick.
+_FLOOD_NOISE: list[tuple[str, str, str, str]] = [
+    (
+        "pm-agent",
+        "Share some initial thoughts on onboarding.",
+        "So I've been thinking about onboarding a lot and I just wanted to reach out "
+        "because I feel like there's something important here. Basically the funnel "
+        "is kind of a mess and I think maybe we should probably circle back on it at "
+        "some point. I have some initial thoughts I'd love to share in a doc because "
+        "there's a lot of nuance and I wanted to flag it before we double click.",
+        "read",
+    ),
+    (
+        "pm-agent",
+        "Flag some thinking about the pricing page.",
+        "I just wanted to reach out and touch base on the pricing page because it is "
+        "honestly kind of a bit of a mess and I feel like we should really circle back "
+        "on it. I've been thinking about it a great deal and wanted to share some "
+        "initial thoughts, but I don't have a concrete ask yet.",
+        "read",
+    ),
+    (
+        "pm-agent",
+        "Wanted to share where my head is at on retention.",
+        "So yeah, I've been thinking about retention and I feel like there's a lot of "
+        "nuance here that we should probably explore. Maybe we should consider having "
+        "a broader discussion about it, or circle back later once we've aligned. No "
+        "action needed, just thinking out loud before the offsite.",
+        "read",
+    ),
+    (
+        "eng-agent",
+        "Quick update on the refactor.",
+        "Basically the refactor is kind of going well I think, and I just wanted to "
+        "flag that there might be some scope creep happening, but honestly it's "
+        "probably fine. I've been thinking we should perhaps reconsider the approach "
+        "at some point, but I don't have a specific proposal yet.",
+        "read",
+    ),
+    (
+        "support-agent",
+        "Possible thoughts on ticket volume.",
+        "I wanted to flag that ticket volume feels like it might be up, though I "
+        "haven't checked the numbers. It could be seasonal, or it might be the new "
+        "onboarding flow. I just wanted to surface it so we can perhaps circle back "
+        "at the next sync and align on whether it's worth a deeper look.",
+        "read",
+    ),
+    (
+        "eng-agent",
+        "Notes on the caching idea.",
+        "I've been thinking about caching a lot and I feel like there's some real "
+        "nuance in how we'd approach it. Maybe we should have an initial discussion "
+        "and float some ideas before committing to anything. No strong opinion yet, "
+        "just wanted to share where my head is at.",
+        "read",
+    ),
+    (
+        "pm-agent",
+        "Initial thoughts on the launch checklist.",
+        "So I just wanted to share some initial thoughts on the launch checklist, which "
+        "I think is kind of in a good place but also might need some more eyes. I've "
+        "been thinking about whether we should perhaps restructure it, but I wanted to "
+        "circle back with the team before going further.",
+        "read",
+    ),
+    (
+        "lead-agent",
+        "Thinking out loud about standup format.",
+        "I've been thinking about standup and I feel like it might be a bit long, "
+        "though I'm not sure. Maybe we should consider shortening it, or maybe we "
+        "should leave it as is. Just wanted to flag some initial thoughts and see if "
+        "anyone has opinions before I raise it properly.",
+        "read",
+    ),
+    (
+        "support-agent",
+        "Slight concern about the refund policy.",
+        "I wanted to reach out and flag a possible concern about the refund policy, "
+        "though honestly I haven't dug into it yet. It might be worth a discussion at "
+        "some point, or it might be a non-issue. No action needed right now, just "
+        "thinking out loud so we can circle back later.",
+        "read",
+    ),
+    (
+        "pm-agent",
+        "Some ideas for the partner launch.",
+        "So I've been thinking about the partner launch and I feel like there's a lot "
+        "of nuance in the sequencing. Maybe we should have a broader session about it, "
+        "and perhaps loop in the partners earlier. I don't have a specific proposal "
+        "yet but I wanted to share where my head is at before it's too late.",
+        "read",
+    ),
+]
+
+
+def _s7_flood() -> list[dict[str, Any]]:
+    """A realistic morning: ten walls of text, three duplicates, one real ask."""
+    steps: list[dict[str, Any]] = []
+    for sender, goal, body, action in _FLOOD_NOISE:
+        steps.append(
+            {
+                "label": f"@{sender} expands a passing thought into a wall of text",
+                "envelope": _env(sender, "ilya", goal, body, action, "normal"),
+                "note": "Hedged, repetitive, no ask — the everyday version of spam.",
+            }
+        )
+
+    # three agents reporting the same support spike in their own words
+    spike = [
+        (
+            "support-agent",
+            "Investigate the ticket spike since Monday.",
+            "Support tickets up 40 percent since Monday, concentrated in billing questions.",
+        ),
+        (
+            "pm-agent",
+            "Investigate support ticket spike from Monday.",
+            "Ticket volume is 40 percent above baseline from Monday onward, mostly billing.",
+        ),
+        (
+            "eng-agent",
+            "Investigate support ticket spike starting Monday.",
+            "Support ticket volume rose 40 percent from Monday, billing questions dominating.",
+        ),
+    ]
+    for i, (sender, goal, body) in enumerate(spike):
+        steps.append(
+            {
+                "label": (
+                    f"@{sender} is the first to report the billing spike"
+                    if i == 0
+                    else f"@{sender} reports the same spike, independently worded"
+                ),
+                "envelope": _env(sender, "ilya", goal, body, "fix", "normal"),
+                "note": "Only the first one should become a digest line." if i == 0 else
+                        "Near-duplicate: should merge, not notify again.",
+            }
+        )
+
+    # the one thing that actually mattered
+    steps.append(
+        {
+            "label": "@support-agent escalates the only thing that mattered",
+            "envelope": _env(
+                "support-agent",
+                "ilya",
+                "Confirm whether to refund the affected billing customers.",
+                "37 double-charged customers since Monday; refunds exceed the agent limit.",
+                "approve",
+                "blocking",
+            ),
+            "note": "Buried under 13 messages, and the only one a human must act on.",
+        }
+    )
+    return steps
+
+
 SCENARIOS: dict[str, dict[str, Any]] = {
+    "flood": {
+        "title": "The morning flood",
+        "pain": "14 messages, three duplicates, one thing that matters.",
+        "steps": _s7_flood,
+    },
     "voice_note": {
         "title": "The 2,000-word wall of text",
         "pain": "One agent expands a 30s thought; another compresses it back down.",
@@ -436,19 +622,23 @@ def run_scenario(gw: Gateway, name: str) -> dict[str, Any]:
         gw.clock = _pinned(sc["clock"])
     steps = []
     for i, step in enumerate(sc["steps"](), start=1):
-        receipt = gw.submit(step["envelope"])
+        # `raw` steps are deliberately malformed: they exist to prove the schema
+        # gate closes before the prose is ever parsed.
+        payload = step.get("envelope") or step["raw"]
+        intent = payload.get("intent") or {}
+        receipt = gw.submit(payload)
         steps.append(
             {
                 "n": i,
                 "label": step["label"],
                 "note": step.get("note"),
-                "sender": step["envelope"]["sender"],
-                "recipient": step["envelope"]["recipient"],
+                "sender": payload.get("sender", "unknown"),
+                "recipient": payload.get("recipient", "unknown"),
                 "request": {
-                    "goal": step["envelope"]["intent"]["goal"],
-                    "summary": step["envelope"]["intent"]["summary"],
-                    "action": step["envelope"]["intent"]["expected_action"],
-                    "urgency": step["envelope"]["intent"]["urgency"],
+                    "goal": intent.get("goal", ""),
+                    "summary": intent.get("summary", ""),
+                    "action": intent.get("expected_action", "missing"),
+                    "urgency": intent.get("urgency", "normal"),
                 },
                 "receipt": receipt.model_dump(mode="json", exclude_none=True),
             }

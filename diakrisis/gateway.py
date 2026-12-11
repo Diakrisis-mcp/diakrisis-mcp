@@ -47,7 +47,12 @@ from .schemas import (
     Urgency,
     Verdict,
 )
-from .scoring import importance_score
+from .scoring import (
+    CHARS_PER_WORD,
+    PER_MESSAGE_SECONDS,
+    READING_WPM,
+    importance_score,
+)
 from .store import GatewayStore
 from .text import analyze_fluff, condense, infer_action, infer_goal
 
@@ -150,12 +155,13 @@ class Gateway:
                 envelope = IntentEnvelope.model_validate(envelope)
             except Exception as exc:  # noqa: BLE001 - we report, not crash
                 raw = str(envelope)
-                self.store.record_rejection(len(raw))
+                self.store.record_rejection(len(raw), stage="schema")
                 self.store.audit("schema_rejected", detail=str(exc)[:400])
                 return SignalReceipt(
                     verdict=Verdict.REJECTED,
                     reason=f"schema invalid: {_short_err(exc)}",
                     retry_hint=self._schema_hint(),
+                    stage="schema",
                 )
         env = envelope
         intent = env.intent
@@ -171,7 +177,7 @@ class Gateway:
                 f"{infer_goal(intent.summary)}. {infer_action(intent.summary)}",
                 char_cap,
             )
-            self.store.record_rejection(len(combined), env.sender)
+            self.store.record_rejection(len(combined), env.sender, stage="fluff")
             self.store.audit(
                 "fluff_rejected",
                 sender=env.sender,
@@ -192,6 +198,7 @@ class Gateway:
                     f"(<= {char_cap} chars, two lines max), expected_action, urgency. "
                     "No self-narration, no hedging, no 'just wanted to'."
                 ),
+                stage="fluff",
             )
 
         # ---------- 3. char cap (hard)
@@ -202,7 +209,7 @@ class Gateway:
         # ---------- 4. permissions
         perm = PermissionPolicy[tier]
         if perm["actions"] is not None and intent.expected_action not in perm["actions"]:
-            self.store.record_rejection(len(combined), env.sender)
+            self.store.record_rejection(len(combined), env.sender, stage="permission")
             return SignalReceipt(
                 verdict=Verdict.BLOCKED,
                 reason=(
@@ -211,12 +218,14 @@ class Gateway:
                     + ", ".join(sorted(a.value for a in perm["actions"]))
                 ),
                 retry_hint="Downgrade expected_action, or route via an internal agent.",
+                stage="permission",
             )
         if perm["channels"] is not None and env.channel not in perm["channels"]:
             return SignalReceipt(
                 verdict=Verdict.BLOCKED,
                 reason=f"tier '{tier.value}' may not use channel '{env.channel}'",
                 retry_hint="Allowed channels: " + ", ".join(sorted(perm["channels"])),
+                stage="permission",
             )
         if perm["max_urgency"] is not None and _URGENCY_RANK[intent.urgency] > _URGENCY_RANK[
             perm["max_urgency"]
@@ -228,6 +237,7 @@ class Gateway:
                     f"'{intent.urgency.value}' (max '{perm['max_urgency'].value}')"
                 ),
                 retry_hint="External agents cannot declare blocking urgency.",
+                stage="permission",
             )
 
         # ---------- 5. version clutter on declared artifacts
@@ -246,7 +256,7 @@ class Gateway:
                 continue  # opaque artifact ids are checked when the bytes arrive
             verdict = detect_version_sprawl(art_name, existing_artifacts)
             if verdict.blocked:
-                self.store.record_rejection(len(combined), env.sender)
+                self.store.record_rejection(len(combined), env.sender, stage="version_clutter")
                 self.store.audit(
                     "version_clutter_blocked", sender=env.sender, artifact=art_name
                 )
@@ -254,6 +264,7 @@ class Gateway:
                     verdict=Verdict.BLOCKED,
                     reason=verdict.reason,
                     retry_hint=verdict.suggested_patch,
+                    stage="version_clutter",
                 )
 
         # ---------- 6. conflict arbitration
@@ -265,7 +276,7 @@ class Gateway:
         ]
         conflicts = find_conflicts(intent.touches, peers)
         if conflicts:
-            self.store.record_rejection(len(combined), env.sender)
+            self.store.record_rejection(len(combined), env.sender, stage="conflict")
             for c in conflicts:
                 rec = {
                     "id": self.store.next_id("cfx"),
@@ -292,6 +303,7 @@ class Gateway:
                 retry_hint=(
                     "First-write-wins for the conflict window. " + arbitration_order()
                 ),
+                stage="conflict",
             )
 
         # ---------- 7. dedup
@@ -301,6 +313,7 @@ class Gateway:
                 peer_signal["id"],
                 duplicate_count=int(peer_signal.get("duplicate_count", 1)) + 1,
             )
+            self.store.record_merge()
             self.store.audit(
                 "dedup_merged",
                 sender=env.sender,
@@ -320,6 +333,7 @@ class Gateway:
                 fluff_score=report.score,
                 chars=len(summary),
                 retry_hint=None,
+                stage="dedup",
             )
 
         # ---------- 8. importance
@@ -381,6 +395,8 @@ class Gateway:
             "importance": importance,
             "fluff_score": round(report.score, 2),
             "chars": len(summary),
+            # what the sender actually handed us, so compression is measurable
+            "raw_chars": len(intent.goal) + len(intent.summary),
             "channel": env.channel,
             "status": verdict.value,
             "cluster_id": cluster_id,
@@ -391,6 +407,12 @@ class Gateway:
             "tier": tier.value,
             "client_trace": env.client_trace,
             "delivery_reason": why,
+            "stage": (
+                "held"
+                if held_by_threshold
+                else ("quiet_hours" if why in ("quiet_hours", "batched") else "importance")
+            ),
+            "truncated": truncated,
         }
         self.store.add_signal(signal)
         self.store.audit(
@@ -433,6 +455,12 @@ class Gateway:
             chars=len(summary),
             suggested=(f"(truncated to {char_cap} chars)" if truncated else None),
             delivery_eta=eta,
+            stage=(
+                "held"
+                if held_by_threshold
+                else ("quiet_hours" if why in ("quiet_hours", "batched") else "importance")
+            ),
+            truncated=truncated,
         )
 
     # ================================================================= dedup
@@ -605,6 +633,118 @@ class Gateway:
         return {"batch_id": batch_id, "delivered": True, "count": len(batch.get("entries", []))}
 
     # ================================================================ status
+    def stage_counters(self) -> dict[str, Any]:
+        """How many signals each of the nine gates *stopped*.
+
+        A gate "stops" a signal either by halting it (rejected/blocked) or by
+        diverting it out of the live channel (merged into a duplicate, held
+        below the importance floor, queued behind quiet hours). `char_cap`
+        is the exception: it compresses rather than diverts, so it reports
+        `truncated` and counts as a stop only when nothing else stopped it.
+        `delivered` is the count that ran the whole gauntlet untouched.
+        """
+        counters: dict[str, int] = {name: 0 for name in PIPELINE_ORDER}
+        reasons: dict[str, list[str]] = {name: [] for name in PIPELINE_ORDER}
+
+        by_stage = self.store.rejected.get("by_stage", {})
+        for stage, n in by_stage.items():
+            if stage in counters:
+                counters[stage] += int(n)
+                reasons[stage].append("fluff" if stage == "fluff" else "halted")
+
+        for sig in self.store.signals.values():
+            status = sig.get("status")
+            stage = sig.get("stage")
+            if status in ("rejected", "blocked"):
+                if stage in counters:
+                    counters[stage] += 1
+                    reasons[stage].append(status)
+                continue
+            if status == "held" and "importance" in counters:
+                counters["importance"] += 1
+                reasons["importance"].append("below threshold")
+                continue
+            if status == "queued" and "quiet_hours" in counters:
+                counters["quiet_hours"] += 1
+                reasons["quiet_hours"].append("batched")
+                continue
+            # char_cap *compresses*; it only owns a signal that would otherwise
+            # have gone straight through. A held or queued signal was already
+            # attributed to the gate that diverted it, so counting it here too
+            # would double-count and break the arithmetic on the dashboard.
+            if status == "delivered" and sig.get("truncated"):
+                counters["char_cap"] += 1
+                reasons["char_cap"].append("truncated")
+
+        if self.store.merges:
+            counters["dedup"] += self.store.merges
+            reasons["dedup"].append(f"{self.store.merges} duplicate(s)")
+
+        counters["delivered"] = sum(
+            1
+            for x in self.store.signals.values()
+            if x.get("status") == "delivered" and not x.get("truncated")
+        )
+        return {"counters": counters, "reasons": reasons}
+
+    def savings(self) -> dict[str, Any]:
+        """The economics of the firewall, in numbers we can actually defend.
+
+        `chars_saved`  characters that never reached a human: everything halted
+                       plus the difference between what agents sent and the
+                       capped summary that was stored.
+
+        `noise_pct`    share of submitted signals that produced no human-visible
+                       entry (halted, merged, held or queued). Merged signals do
+                       reach a digest, but folded into another entry, so they add
+                       no new line for a human to read.
+
+        `minutes_saved` is the soft one, so it is modelled openly: 45 seconds
+                       per suppressed message (open, orient, dismiss) plus real
+                       reading time at 200 wpm for the characters we dropped
+                       instead of the ones we kept. It is an estimate and the
+                       dashboard labels it as one.
+        """
+        rejected = self.store.rejected
+        sigs = list(self.store.signals.values())
+        total = len(sigs) + int(rejected["count"])
+
+        halted = int(rejected["count"]) + sum(
+            1 for s in sigs if s.get("status") in ("rejected", "blocked")
+        )
+        no_entry = halted + self.store.merges + sum(
+            1 for s in sigs if s.get("status") == "held"
+        )
+        noise_pct = (no_entry / total * 100.0) if total else 0.0
+
+        kept_chars = sum(int(s.get("chars", 0)) for s in sigs if s.get("status") != "blocked")
+        # Saved = everything we halted outright + the difference between what
+        # the agent sent and the capped summary a human would have had to read.
+        saved_chars = int(rejected["chars"])
+        for s in sigs:
+            raw = int(s.get("raw_chars") or 0)
+            kept = int(s.get("chars", 0))
+            if s.get("status") in ("rejected", "blocked"):
+                saved_chars += raw or kept
+            elif raw > kept:
+                saved_chars += raw - kept
+        # A wall of text that was rejected was *read* by the sender's agent, not
+        # by us; the human cost we avoided is the whole payload.
+        minutes = halted * (PER_MESSAGE_SECONDS / 60.0)
+        words_dropped = saved_chars / CHARS_PER_WORD
+        minutes += words_dropped / READING_WPM
+
+        return {
+            "signals_submitted": total,
+            "signals_stopped": halted,
+            "noise_pct": round(noise_pct, 1),
+            "chars_saved": saved_chars,
+            "chars_kept": kept_chars,
+            "minutes_saved": int(round(minutes)),
+            "per_message_seconds": PER_MESSAGE_SECONDS,
+            "reading_wpm": READING_WPM,
+        }
+
     def status(self, agent: str | None = None) -> dict[str, Any]:
         sigs = list(self.store.signals.values())
         by_verdict: dict[str, int] = {}
@@ -643,6 +783,8 @@ class Gateway:
                 "suppressed_at_door": blocked_chars + int(self.store.rejected["chars"]),
             },
             "rejected": dict(self.store.rejected),
+            "stages": self.stage_counters(),
+            "savings": self.savings(),
             "recent": [
                 {
                     "id": s["id"],

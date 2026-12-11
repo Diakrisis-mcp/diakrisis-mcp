@@ -211,6 +211,12 @@ class SignalReceipt(BaseModel):
     conflicts: list[str] = Field(default_factory=list)
     duplicate_of: list[str] = Field(default_factory=list)
     delivery_eta: str | None = None
+    # Which of the nine gates produced this verdict. The dashboard needs it to
+    # show "where the turnstile stopped things" without re-deriving policy.
+    stage: str | None = None
+    # True when the char cap had to shorten the payload (that gate compresses
+    # rather than halts, so it is counted separately from the others).
+    truncated: bool = False
 
 
 class Signal(BaseModel):

@@ -139,3 +139,73 @@ class TestDashboardRoutes:
         })
         assert r.status_code == 200
         assert r.json()["verdict"] in ("delivered", "queued", "held")
+
+
+class TestDemoIsolation:
+    """The dashboard resets before every run; the demo must be idempotent.
+
+    Two runs in a row must produce identical counters. If they do not, an
+    operator recording a walkthrough sees yesterday's verdicts bleeding into
+    today's numbers — the exact problem the reset button exists to prevent.
+    """
+
+    def counters(self, client):
+        s = client.get("/api/state").json()["status"]
+        return {
+            "submitted": s["savings"]["signals_submitted"],
+            "noise": s["savings"]["noise_pct"],
+            "stages": s["stages"]["counters"],
+        }
+
+    def test_repeated_runs_are_identical(self, client):
+        runs = []
+        for _ in range(3):
+            assert client.post("/api/reset").status_code == 200
+            client.get("/api/demo")
+            runs.append(self.counters(client))
+        assert runs[0] == runs[1] == runs[2]
+
+    def test_without_reset_state_accumulates(self, client):
+        client.get("/api/demo")
+        first = self.counters(client)["submitted"]
+        client.get("/api/demo")
+        # not exactly 2x: dedup against the previous run's signals is expected,
+        # but the total must visibly grow rather than stay pinned.
+        assert self.counters(client)["submitted"] > first
+
+    def test_reset_clears_artifact_bytes(self, client, tmp_path):
+        client.get("/api/demo")
+        art_dir = tmp_path / "artifacts"
+        assert any(art_dir.iterdir())
+        assert client.post("/api/reset").status_code == 200
+        assert list(art_dir.iterdir()) == []
+
+    def test_reset_clears_conflicts_and_signals(self, client):
+        client.get("/api/demo")
+        before = client.get("/api/state").json()
+        assert before["conflicts"] and before["signals"]
+        client.post("/api/reset")
+        after = client.get("/api/state").json()
+        assert after["conflicts"] == [] and after["signals"] == []
+
+    def test_savings_banner_numbers_are_consistent(self, client):
+        client.post("/api/reset")
+        client.get("/api/demo")
+        st = client.get("/api/state").json()["status"]
+        sav = st["savings"]
+        counters = st["stages"]["counters"]
+        # `delivered` is the outcome tile, not a gate: the nine gate counters
+        # must account for every submitted signal, and `delivered` is the
+        # subset that got through the last gate unmodified.
+        gates = sum(v for k, v in counters.items() if k != "delivered")
+        assert gates == sav["signals_submitted"]
+        assert counters["delivered"] <= gates
+        assert 0 <= sav["noise_pct"] <= 100
+        assert sav["chars_saved"] > 0 and sav["minutes_saved"] > 0
+
+    def test_voice_note_stage_attribution(self, client):
+        client.post("/api/reset")
+        res = client.get("/api/demo/voice_note").json()
+        stages = [s["receipt"].get("stage") for s in res["steps"]]
+        assert stages[0] == "schema"
+        assert stages[1] == "fluff"

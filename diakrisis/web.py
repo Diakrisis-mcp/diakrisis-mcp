@@ -26,7 +26,7 @@ from .server import build_server, get_gateway
 
 __all__ = ["create_app", "run_http"]
 
-WEB_DIR = Path(__file__).parent.parent / "web"
+STATIC_DIR = Path(__file__).parent.parent / "static"
 
 
 class _McpPathRewrite:
@@ -118,7 +118,7 @@ def create_app(root: str | Path | None = None) -> Starlette:
             yield
 
     async def index(_: Request) -> HTMLResponse:
-        return HTMLResponse((WEB_DIR / "index.html").read_text("utf-8"))
+        return HTMLResponse((STATIC_DIR / "index.html").read_text("utf-8"))
 
     async def health(_: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "service": "diakrisis", "version": "0.1.0"})
@@ -169,8 +169,7 @@ def create_app(root: str | Path | None = None) -> Starlette:
         return PlainTextResponse(res["markdown"])
 
     async def api_reset(_: Request) -> JSONResponse:
-        gw.store._state = gw.store._load_fresh()  # noqa: SLF001 - operator action
-        gw.store.save()
+        gw.store.reset()
         return JSONResponse({"ok": True, "reset": True})
 
     routes = [
@@ -187,8 +186,11 @@ def create_app(root: str | Path | None = None) -> Starlette:
         Route("/api/reset", api_reset, methods=["POST"]),
         Mount("/mcp/", app=mcp_app),
     ]
-    if WEB_DIR.exists():
-        routes.insert(0, Mount("/static", app=StaticFiles(directory=str(WEB_DIR)), name="static"))
+    if STATIC_DIR.exists():
+        routes.insert(
+            0,
+            Mount("/static", app=StaticFiles(directory=str(STATIC_DIR)), name="static"),
+        )
 
     return Starlette(routes=routes, lifespan=lifespan, middleware=[Middleware(_McpPathRewrite, mcp_path="/mcp/")])
 

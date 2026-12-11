@@ -103,14 +103,14 @@ privileges, which is the opposite of what you want.
 | Method | Path | Returns |
 |---|---|---|
 | `GET` | `/health` | liveness |
-| `GET` | `/api/state` | full snapshot: status, config, signals, conflicts, artifacts, batches, audit |
+| `GET` | `/api/state` | full snapshot: status, config, signals, conflicts, artifacts, batches, audit, and the dashboard's `status.stages` / `status.savings` blocks |
 | `GET` | `/api/scenarios` | the six demo scenarios |
 | `GET` | `/api/demo` | seeds the agent cast and runs everything |
 | `GET` | `/api/demo/{scenario}` | runs one scenario, returns the step-by-step trace |
 | `POST` | `/api/submit` | submits one envelope (same verdicts as MCP) |
 | `GET` | `/api/digest/{recipient}` | digest as JSON |
 | `GET` | `/api/digest/{recipient}.md` | digest as Markdown |
-| `POST` | `/api/reset` | wipes state (operator only) |
+| `POST` | `/api/reset` | wipes state and quarantine bytes (operator only; the dashboard calls this before every demo run) |
 
 ```bash
 curl -s localhost:8000/api/submit -H 'content-type: application/json' -d '{
@@ -122,7 +122,37 @@ curl -s localhost:8000/api/submit -H 'content-type: application/json' -d '{
 
 ---
 
-## 5. HTTP transport configuration
+## 5. Instrumentation
+
+`GET /api/state` carries two blocks the dashboard renders. Both are derived
+from receipts already returned to senders — nothing is recomputed separately.
+
+`status.stages.counters` — how many signals each gate stopped:
+
+```jsonc
+{ "schema": 1, "fluff": 9, "char_cap": 1, "permission": 2,
+  "version_clutter": 2, "conflict": 1, "dedup": 3, "importance": 4,
+  "quiet_hours": 6, "delivered": 3 }
+```
+
+The nine gate counters always sum to `savings.signals_submitted`: every signal
+is accounted for by exactly one gate, or it ran all nine. `delivered` is the
+subset that ran the whole gauntlet unmodified, so it is *not* part of that sum.
+`char_cap` only owns a signal that would otherwise have passed untouched —
+otherwise a held signal would be counted twice.
+
+`status.savings` — the economics:
+
+| Field | Meaning |
+|---|---|
+| `signals_submitted` | accepted + rejected, this run only |
+| `signals_stopped` | halted outright (rejected/blocked) |
+| `noise_pct` | share that produced no new human-visible entry (halted + merged + held) |
+| `chars_saved` | halted payloads + the compression the char cap applied |
+| `minutes_saved` | `stopped × 45s` + reading time for saved chars at 200 wpm |
+| `per_message_seconds`, `reading_wpm` | the constants used, surfaced so the estimate is auditable |
+
+## 6. HTTP transport configuration
 
 | Env var | Purpose |
 |---|---|
@@ -135,7 +165,7 @@ curl -s localhost:8000/api/submit -H 'content-type: application/json' -d '{
 `POST /mcp` is served directly — no 307 to `/mcp/`. Foreign `Host` headers get
 `421`. There is no wildcard option.
 
-## 6. Thresholds
+## 7. Thresholds
 
 Adjustable in `state.json` under `config` (or via `GatewayStore.update_config`):
 

@@ -155,7 +155,10 @@ contract is, so it fails at the sender rather than surprising the receiver.
 
 ## The six failure modes, replayed
 
-`python -m diakrisis --http` then click any scenario, or run them headless:
+The dashboard resets state before every run, so verdicts never bleed between
+iterations — three consecutive runs produce byte-identical counters (there is a
+test for that). `python -m diakrisis --http` then click any scenario, or run
+them headless:
 
 ```python
 from diakrisis.demo import seed_world, run_all
@@ -176,10 +179,41 @@ result = run_all(gw)
 | 4b | **plan-v2 / final-v4** | Both `blocked`; sender gets `diff --git a/plan.md b/plan.md`. Only in-place updates pass. |
 | 5 | **Vendor zoo** | `external` tier requesting `deploy` → `blocked`, allowed list returned. Downgraded to `review` → passes. |
 | 6 | **Half-baked artifact flood** | Dashboard, mockup and draft quarantined; a one-line `[AI Draft — Unverified]` stub each. `q1-pricing-dashboard-v2.html` refused. |
+| 7 | **The morning flood** | 14 messages from 4 agents: 9 walls of text rejected, 3 duplicates merged, one blocking refund approval surfaced. |
 
 Artifacts are also refused when *declared* in a signal (`"artifacts":
 ["plan-v3.md"]`), not only at upload — announcing a version copy is already
 declaring sprawl.
+
+---
+
+## The dashboard
+
+The panel is the argument, not decoration. Four things it does that a status
+page does not:
+
+**A summary banner that states the trade.** *"76% of noise filtered out —
+5,239 characters kept away from humans."* The number is derived, not typed:
+every stop is attributed to exactly one gate, so the arithmetic closes
+(`sum(gates) == signals_submitted`). "~16 minutes reclaimed" is an *estimate*
+and says so on screen — 45s to triage a suppressed message plus reading time
+at 200 wpm for the text that never left the gateway. The constants live in
+`scoring.py` where you can argue with them.
+
+**A pipeline rail that is also a counter.** Each of the nine gates shows how
+many signals it stopped, with a sequential sweep as a run executes. The
+`delivered` tile is the outcome, not a tenth gate — which is why the gates sum
+to the submitted total and `delivered` is a subset of that.
+
+**Collapsed fluff.** A rejected wall of text renders as
+*"Show 1,071 rejected characters"* and stays collapsed. Expands on click,
+relabels itself. This is the difference between a trace you can screen-record
+and one you have to scroll through.
+
+**Status glows that mean something.** Each verdict has a soft halo in its own
+colour — moss for delivered, amber for held/queued, slate for merged, rose for
+blocked/rejected. Low-chroma paper everywhere else, so the only saturated
+pixels on screen are the ones carrying meaning.
 
 ---
 
@@ -199,7 +233,7 @@ diakrisis/
   web.py        Starlette app: /mcp + dashboard + JSON API
   demo.py       five conflicting sub-agents and six scenarios
   store.py      atomic JSON state, audit log
-web/index.html  operator dashboard
+static/index.html  operator dashboard
 tests/          76 tests: unit, pipeline, MCP stdio, MCP HTTP
 ```
 

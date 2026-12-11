@@ -16,6 +16,9 @@ from .schemas import Action, Tier, Urgency
 
 __all__ = [
     "ACTION_WEIGHT",
+    "CHARS_PER_WORD",
+    "PER_MESSAGE_SECONDS",
+    "READING_WPM",
     "IMPORTANT_FLOOR",
     "TIER_PENALTY",
     "URGENCY_WEIGHT",
@@ -50,6 +53,16 @@ ACTION_WEIGHT: dict[Action, float] = {
 }
 
 # Third-party agents do not get to shout as loudly as your own teammates.
+# --- The economics of attention -------------------------------------------
+# One suppressed message costs a human roughly this long to open, orient and
+# dismiss. It is a coarse constant, but it is the only defensible anchor for
+# "time reclaimed" and naming it keeps the dashboard honest.
+PER_MESSAGE_SECONDS = 45
+# Average adult reading speed for business prose, and the chars-per-word
+# constant that turns our character counts into reading time.
+READING_WPM = 200
+CHARS_PER_WORD = 5.5
+
 # A signal that legitimately crossed the interrupt bar is at least this
 # important by construction; the floor keeps stored scores self-consistent.
 IMPORTANT_FLOOR = 70.0

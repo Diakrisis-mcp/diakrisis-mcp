@@ -391,3 +391,86 @@ class TestStatus:
         r = gw1.submit(env())
         gw2 = Gateway(GatewayStore(tmp_path))
         assert r.signal_id in gw2.store.signals
+
+
+# ------------------------------------------------ instrumentation (dashboard)
+class TestInstrumentation:
+    """The dashboard's counters must be derived, not guessed.
+
+    These lock the contract the UI depends on: every receipt says which gate
+    stopped it, and the aggregate savings are arithmetically consistent.
+    """
+
+    def test_every_receipt_names_its_stage(self, gw):
+        cases = [
+            (env(), {"importance", "quiet_hours"}),
+            (env(action="deploy", sender="vendor-agent", channel="ticket"), {"permission"}),
+            (env(summary="x" * 20 + " and so on", urgency="normal", action="read"), None),
+        ]
+        for payload, expected in cases:
+            r = gw.submit(payload)
+            assert r.stage is not None, payload
+            if expected:
+                assert r.stage in expected, (r.verdict, r.stage)
+
+    def test_fluff_rejection_is_attributed_to_fluff(self, gw):
+        r = gw.submit(env(
+            goal="Share thoughts", action="read", urgency="normal",
+            summary=(
+                "So I've been thinking about this and I just wanted to reach out "
+                "because I feel like there's something important here. Basically "
+                "it's kind of a mess and we should probably circle back at some "
+                "point soon, though I don't have an ask yet."
+            ),
+        ))
+        assert r.verdict is Verdict.REJECTED
+        assert r.stage == "fluff"
+
+    def test_stage_counters_sum_to_submitted(self, gw):
+        for payload in (
+            env(),
+            env(recipient="ilya", goal="Rotate the staging credentials.",
+                summary="Staging DB password is 180 days old; rotation is overdue.",
+                action="approve", urgency="normal"),
+        ):
+            gw.submit(payload)
+        counters = gw.stage_counters()["counters"]
+        diversion = sum(v for k, v in counters.items() if k not in ("delivered", "char_cap"))
+        assert counters["delivered"] + diversion == gw.savings()["signals_submitted"]
+
+    def test_merges_are_counted_even_though_they_are_not_stored(self, gw):
+        gw.submit(env(
+            goal="Restore the checkout API, failing since 14:02.",
+            summary="Checkout API returns 502 for 11% of sessions since 14:02. Rollback ready.",
+            action="fix", urgency="blocking",
+        ))
+        gw.submit(env(
+            sender="eng-agent",
+            goal="Restore checkout API, failing since 14:02 UTC.",
+            summary="Checkout API failing with 502s for roughly one in nine sessions from 14:02.",
+            action="fix", urgency="high",
+        ))
+        assert gw.store.merges == 1
+        assert gw.stage_counters()["counters"]["dedup"] == 1
+
+    def test_char_cap_compression_counts_as_saved_characters(self, gw):
+        verbose = (
+            "Pricing page draft is ready. Enterprise tier is undecided and blocks the "
+            "Friday launch. Dana owns the copy. The rollback path is documented in the "
+            "launch runbook. Two partner integrations depend on the decision and "
+            "cannot start until the tier is signed off by the launch owner."
+        )
+        r = gw.submit(env(goal="Approve the enterprise pricing tier.", summary=verbose,
+                          action="approve", urgency="high"))
+        assert r.truncated is True
+        assert gw.savings()["chars_saved"] > 0
+        assert gw.stage_counters()["counters"]["char_cap"] == 1
+
+    def test_savings_are_self_consistent(self, gw):
+        gw.submit(env(action="deploy", sender="vendor-agent", channel="ticket"))
+        gw.submit(env(urgency="high"))
+        s = gw.savings()
+        assert 0 <= s["noise_pct"] <= 100
+        assert s["chars_saved"] >= 0
+        assert s["minutes_saved"] >= 0
+        assert s["per_message_seconds"] > 0 and s["reading_wpm"] > 0
