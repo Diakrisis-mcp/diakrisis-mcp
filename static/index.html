@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Diakrisis — Agent-to-Agent Firewall</title>
+<style>
+  /* ---------------------------------------------------------------------
+     Palette: warm paper, ink, terracotta. Deliberately low-chroma so the
+     status glows are the only saturated thing on screen — if everything
+     glows, nothing does.
+     --------------------------------------------------------------------- */
+  :root {
+    --paper: #faf9f5;
+    --paper-2: #f4f2ec;
+    --card: #ffffff;
+    --ink: #1f1e1c;
+    --ink-2: #45413c;
+    --dim: #6b6660;
+    --faint: #96908a;
+    --line: #e6e2d9;
+    --line-2: #efece4;
+
+    --terra: #c96442;
+    --terra-soft: #f6ebe6;
+    --moss: #4a7c59;
+    --moss-soft: #eaf2ec;
+    --amber: #b07d1f;
+    --amber-soft: #faf1dd;
+    --slate: #5b6f8c;
+    --slate-soft: #eaeff6;
+    --rose: #a8443c;
+    --rose-soft: #fbebe8;
+
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    --serif: ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --r: 14px;
+    --shadow-sm: 0 1px 2px rgba(31, 30, 28, .04), 0 1px 3px rgba(31, 30, 28, .03);
+    --shadow: 0 2px 4px rgba(31, 30, 28, .04), 0 8px 24px rgba(31, 30, 28, .05);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--sans); font-size: 14.5px; line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    background-image: radial-gradient(circle at 14% -8%, #fdf8f1 0%, transparent 42%),
+                      radial-gradient(circle at 88% 2%, #f6f4ec 0%, transparent 38%);
+    background-repeat: no-repeat;
+  }
+  code { font-family: var(--mono); font-size: 12px; }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 0 28px 96px; }
+
+  /* ------------------------------------------------------------- header */
+  header.top {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(250, 249, 245, .86);
+    backdrop-filter: saturate(160%) blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .top-inner {
+    max-width: 1220px; margin: 0 auto; padding: 15px 28px;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  .logo { display: flex; align-items: center; gap: 11px; }
+  .glyph {
+    width: 32px; height: 32px; border-radius: 10px;
+    display: grid; place-items: center; color: #fff; font-size: 15px; font-weight: 700;
+    background: linear-gradient(145deg, #d97757, #b8573a);
+    box-shadow: 0 2px 8px rgba(201, 100, 66, .28);
+  }
+  .logo h1 { margin: 0; font-family: var(--serif); font-size: 17px; font-weight: 600; letter-spacing: .1px; }
+  .logo .sub { font-size: 11px; color: var(--faint); letter-spacing: .2px; margin-top: -1px; }
+  .spacer { flex: 1; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid var(--line); background: var(--card);
+    border-radius: 999px; padding: 5px 12px;
+    font-size: 11.5px; color: var(--dim); box-shadow: var(--shadow-sm);
+  }
+  .pill.mono { font-family: var(--mono); font-size: 11px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--moss); }
+  .dot.live { box-shadow: 0 0 0 0 rgba(74,124,89,.5); animation: live 2.4s ease-out infinite; }
+  @keyframes live {
+    0%   { box-shadow: 0 0 0 0 rgba(74,124,89,.42); }
+    70%  { box-shadow: 0 0 0 7px rgba(74,124,89,0); }
+    100% { box-shadow: 0 0 0 0 rgba(74,124,89,0); }
+  }
+
+  button {
+    font-family: var(--sans); font-size: 13px; font-weight: 550;
+    border-radius: 9px; padding: 8px 15px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink-2);
+    box-shadow: var(--shadow-sm); transition: all .16s ease;
+  }
+  button:hover { border-color: #d8d2c6; color: var(--ink); transform: translateY(-1px); }
+  button:active { transform: translateY(0); }
+  button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+  button.primary {
+    background: linear-gradient(145deg, #d0785a, #bb5c3e);
+    border-color: #b8573a; color: #fff; font-weight: 600;
+    box-shadow: 0 2px 10px rgba(201,100,66,.26);
+  }
+  button.primary:hover { box-shadow: 0 4px 16px rgba(201,100,66,.34); filter: brightness(1.03); }
+  button.sm { padding: 5px 11px; font-size: 12px; }
+  button.ghost { background: transparent; box-shadow: none; border-color: transparent; color: var(--dim); }
+  button.ghost:hover { background: var(--paper-2); color: var(--ink); }
+
+  h2.sec {
+    font-family: var(--serif); font-size: 15px; font-weight: 600; color: var(--ink-2);
+    margin: 38px 0 13px; display: flex; align-items: center; gap: 11px; letter-spacing: .1px;
+  }
+  h2.sec::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden;
+  }
+  .card-h {
+    display: flex; align-items: center; gap: 11px;
+    padding: 13px 18px; border-bottom: 1px solid var(--line-2);
+    background: linear-gradient(180deg, #fff, #fdfcfa);
+  }
+  .card-h h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .card-b { padding: 16px 18px; }
+
+  /* --------------------------------------------------- summary banner */
+  #summary { margin-top: 20px; }
+  .banner {
+    position: relative; overflow: hidden;
+    border-radius: 16px; padding: 22px 26px;
+    background: linear-gradient(120deg, #fdfaf6 0%, #f8f4ec 46%, #f7f1e6 100%);
+    border: 1px solid #ebe3d4;
+    box-shadow: 0 1px 2px rgba(31,30,28,.03), 0 10px 34px -12px rgba(201,100,66,.22);
+    animation: bannerIn .55s cubic-bezier(.2,.7,.3,1) both;
+  }
+  @keyframes bannerIn {
+    from { opacity: 0; transform: translateY(-8px) scale(.995); }
+    to   { opacity: 1; transform: none; }
+  }
+  .banner::before {
+    content: ""; position: absolute; inset: -40% -10% auto -10%; height: 150%;
+    background: radial-gradient(ellipse at 18% 0%, rgba(217,119,87,.13), transparent 58%),
+                radial-gradient(ellipse at 82% 110%, rgba(74,124,89,.11), transparent 55%);
+    pointer-events: none;
+  }
+  .banner-inner { position: relative; display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+  .banner-lead { flex: 1 1 320px; min-width: 280px; }
+  .banner-kicker {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.1px;
+    text-transform: uppercase; color: var(--terra); font-weight: 600; margin-bottom: 6px;
+  }
+  .banner h2 {
+    margin: 0; font-family: var(--serif); font-size: 23px; font-weight: 600;
+    letter-spacing: -.2px; color: var(--ink); line-height: 1.3;
+  }
+  .banner h2 em { font-style: normal; color: var(--terra); }
+  .banner .metrics { display: flex; gap: 30px; flex-wrap: wrap; }
+  .metric { min-width: 96px; }
+  .metric .v {
+    font-family: var(--serif); font-size: 27px; font-weight: 600;
+    letter-spacing: -.5px; font-variant-numeric: tabular-nums; color: var(--ink);
+    text-shadow: 0 0 22px rgba(201,100,66,.16);
+  }
+  .metric .k { font-size: 11px; color: var(--dim); letter-spacing: .2px; }
+  .banner .disclaimer {
+    position: relative; margin: 14px 0 0; padding-top: 11px;
+    border-top: 1px solid rgba(201,100,66,.14);
+    font-size: 11px; color: var(--faint);
+  }
+
+  /* ----------------------------------------------------- pipeline rail */
+  .pipe { display: grid; grid-template-columns: repeat(10, 1fr); gap: 7px; }
+  @media (max-width: 1000px) { .pipe { grid-template-columns: repeat(5, 1fr); } }
+  @media (max-width: 700px)  { .pipe { grid-template-columns: repeat(2, 1fr); } }
+  .stage {
+    position: relative; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); padding: 11px 9px 10px; overflow: hidden;
+    transition: border-color .3s ease, box-shadow .3s ease, transform .3s ease;
+  }
+  .stage .num {
+    font-family: var(--mono); font-size: 9.5px; color: var(--faint);
+    letter-spacing: .6px; display: block; margin-bottom: 3px;
+  }
+  .stage .nm { font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); word-break: break-word; }
+  .stage .ct {
+    margin-top: 8px; display: flex; align-items: baseline; gap: 4px;
+    font-family: var(--serif); font-size: 19px; font-weight: 600; color: var(--faint);
+    font-variant-numeric: tabular-nums; transition: color .3s ease;
+  }
+  .stage .ct small { font-family: var(--sans); font-size: 9.5px; font-weight: 400; color: var(--faint); letter-spacing: .2px; }
+  /* filled = a stage that actually stopped something */
+  .stage.hit { border-color: #ddcdc0; background: linear-gradient(180deg, #fffdfb, #fdf8f4); }
+  .stage.hit .ct { color: var(--terra); }
+  .stage.hit .nm { color: var(--ink); }
+  /* the sequential sweep while the demo runs */
+  .stage.sweep { border-color: #cfd9ea; box-shadow: 0 0 0 3px rgba(91,111,140,.08); }
+  .stage.sweep::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(100deg, transparent 20%, rgba(217,119,87,.16) 50%, transparent 80%);
+    transform: translateX(-100%); animation: sweep 1.05s ease-in-out;
+  }
+  @keyframes sweep { to { transform: translateX(100%); } }
+  .stage .spark { position: absolute; right: 8px; top: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--terra); opacity: 0; }
+  .stage.hit .spark { animation: spark 2.8s ease-in-out infinite; }
+  @keyframes spark { 0%,100% { opacity: .18; } 45% { opacity: .75; box-shadow: 0 0 8px rgba(201,100,66,.6); } }
+
+  .rail-note {
+    margin-top: 12px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    font-size: 11.5px; color: var(--faint);
+  }
+  .legend { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+
+  /* --------------------------------------------------------- stat cards */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 11px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px; box-shadow: var(--shadow-sm);
+  }
+  .stat .n { font-family: var(--serif); font-size: 25px; font-weight: 600; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+  .stat .l { font-size: 11.5px; color: var(--dim); margin-top: 1px; }
+  .stat .h { font-size: 10.5px; color: var(--faint); margin-top: 3px; }
+
+  /* ---------------------------------------------------- scenario picker */
+  .cols { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .cols { grid-template-columns: 1fr; } }
+  .scen-list { display: grid; gap: 7px; }
+  .scen {
+    display: flex; align-items: center; gap: 11px; padding: 10px 13px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+    cursor: pointer; transition: all .16s ease; text-align: left;
+  }
+  .scen:hover { border-color: #dccfbe; background: #fffdfa; transform: translateX(2px); }
+  .scen.on { border-color: #dcc3b4; background: var(--terra-soft); }
+  .scen .t { flex: 1; }
+  .scen .t b { display: block; font-size: 12.5px; font-weight: 570; color: var(--ink); }
+  .scen .t span { font-size: 11px; color: var(--faint); }
+  .scen .idx { font-family: var(--mono); font-size: 10px; color: var(--faint); width: 15px; }
+
+  .agent-row {
+    display: flex; align-items: center; gap: 8px; padding: 7px 0;
+    border-bottom: 1px solid var(--line-2); font-size: 11.5px;
+  }
+  .agent-row:last-child { border-bottom: none; }
+  .tier {
+    font-family: var(--mono); font-size: 9.5px; padding: 2px 6px; border-radius: 4px;
+    border: 1px solid var(--line); color: var(--dim); background: var(--paper-2);
+    letter-spacing: .2px;
+  }
+  .tier.internal   { color: var(--moss); border-color: #cfe0d4; background: var(--moss-soft); }
+  .tier.contractor { color: var(--amber); border-color: #e8dcc0; background: var(--amber-soft); }
+  .tier.external, .tier.untrusted { color: var(--rose); border-color: #eccdc8; background: var(--rose-soft); }
+  .tzline { font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+
+  /* -------------------------------------------------------- trace steps */
+  .trace { display: grid; gap: 10px; }
+  .step {
+    border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+    box-shadow: var(--shadow-sm); overflow: hidden;
+    animation: stepIn .38s cubic-bezier(.2,.7,.3,1) both;
+  }
+  @keyframes stepIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .step-h { display: flex; align-items: flex-start; gap: 11px; padding: 12px 15px; }
+  .step-h .idx {
+    font-family: var(--mono); font-size: 10px; color: var(--faint);
+    background: var(--paper-2); border: 1px solid var(--line); border-radius: 5px;
+    padding: 2px 6px; flex-shrink: 0; margin-top: 1px;
+  }
+  .step-h .lab { flex: 1; min-width: 0; }
+  .step-h .lab b { display: block; font-size: 12.5px; font-weight: 570; }
+  .step-h .lab .note { font-size: 11px; color: var(--faint); font-style: italic; margin-top: 2px; }
+  .step-b { padding: 0 15px 13px; display: grid; gap: 6px; }
+  .kv { display: flex; gap: 9px; font-size: 11.5px; }
+  .kv .k {
+    font-family: var(--mono); font-size: 10px; color: var(--faint);
+    min-width: 62px; flex-shrink: 0; padding-top: 2px; text-transform: lowercase;
+  }
+  .kv .v { flex: 1; min-width: 0; color: var(--ink-2); word-break: break-word; }
+  .reason { color: var(--ink-2); }
+
+  /* status chips: higher contrast + a soft halo in the status colour */
+  .verdict {
+    flex-shrink: 0; font-family: var(--mono); font-size: 10px; font-weight: 700;
+    letter-spacing: .7px; text-transform: uppercase;
+    padding: 4px 9px; border-radius: 6px; white-space: nowrap;
+    border: 1px solid;
+  }
+  .v-delivered {
+    color: #23583a; background: #e7f3ea; border-color: #bfdcc8;
+    box-shadow: 0 0 0 3px rgba(74,124,89,.08), 0 0 14px rgba(74,124,89,.18);
+  }
+  .v-queued, .v-held {
+    color: #7a5510; background: #fbf1da; border-color: #e8d9b4;
+    box-shadow: 0 0 0 3px rgba(176,125,31,.07), 0 0 14px rgba(176,125,31,.15);
+  }
+  .v-merged {
+    color: #35496b; background: #eaeff7; border-color: #c6d3e6;
+    box-shadow: 0 0 0 3px rgba(91,111,140,.07), 0 0 14px rgba(91,111,140,.15);
+  }
+  .v-blocked, .v-rejected {
+    color: #8a2f28; background: #fbeae7; border-color: #eccbc5;
+    box-shadow: 0 0 0 3px rgba(168,68,60,.08), 0 0 14px rgba(168,68,60,.18);
+  }
+
+  .meter { height: 4px; border-radius: 3px; background: var(--paper-2); overflow: hidden; margin-top: 4px; }
+  .meter > i { display: block; height: 100%; border-radius: 3px; transition: width .6s cubic-bezier(.2,.7,.3,1); }
+
+  /* the collapsed fluff block — the default state for long payloads */
+  .payload { border: 1px dashed var(--line); border-radius: 9px; background: #fdfcfa; overflow: hidden; }
+  .payload-toggle {
+    width: 100%; display: flex; align-items: center; gap: 8px;
+    padding: 8px 11px; background: transparent; border: none; box-shadow: none;
+    font-family: var(--sans); font-size: 11.5px; color: var(--dim);
+    cursor: pointer; text-align: left; border-radius: 0;
+  }
+  .payload-toggle:hover { background: var(--paper-2); transform: none; color: var(--ink-2); }
+  .payload-toggle .chev { transition: transform .22s ease; color: var(--faint); font-size: 9px; }
+  .payload.open .payload-toggle .chev { transform: rotate(90deg); }
+  .payload-toggle .badge {
+    font-family: var(--mono); font-size: 9.5px; padding: 1px 6px; border-radius: 4px;
+    background: var(--rose-soft); border: 1px solid #eccbc5; color: var(--rose);
+  }
+  .payload-body {
+    display: none; padding: 0 12px 12px; font-family: var(--mono);
+    font-size: 11px; line-height: 1.65; color: var(--dim); white-space: pre-wrap;
+    word-break: break-word; max-height: 240px; overflow: auto;
+    border-top: 1px solid var(--line-2); padding-top: 10px;
+  }
+  .payload.open .payload-body { display: block; }
+
+  /* -------------------------------------------------------------- table */
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-family: var(--mono); font-size: 9.5px; letter-spacing: .9px;
+    text-transform: uppercase; color: var(--faint); font-weight: 600;
+    padding: 9px 15px; border-bottom: 1px solid var(--line); background: #fdfcfa;
+    position: sticky; top: 0; z-index: 1;
+  }
+  td { padding: 10px 15px; border-bottom: 1px solid var(--line-2); font-size: 12px; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td .goal { font-weight: 540; color: var(--ink); }
+  td .sum { font-size: 11px; color: var(--faint); margin-top: 1px; }
+  .tag {
+    font-family: var(--mono); font-size: 10px; padding: 2px 6px; border-radius: 4px;
+    background: var(--paper-2); border: 1px solid var(--line); color: var(--dim); white-space: nowrap;
+  }
+  .scroll { max-height: 460px; overflow: auto; }
+  .empty { padding: 30px 18px; text-align: center; color: var(--faint); font-size: 12px; }
+
+  .art-item, .cfx-item { padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+  .art-item:last-child, .cfx-item:last-child { border-bottom: none; }
+  .stub { font-family: var(--mono); font-size: 10.5px; color: var(--amber); margin-top: 5px; word-break: break-word; line-height: 1.55; }
+
+  pre.digest {
+    margin: 0; padding: 16px 18px; background: #fdfcfa;
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.7; color: var(--ink-2);
+    white-space: pre-wrap; word-break: break-word; max-height: 340px; overflow: auto;
+  }
+  .tabs { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  .tab {
+    font-family: var(--mono); font-size: 11px; padding: 4px 10px; border-radius: 6px;
+    cursor: pointer; border: 1px solid transparent; background: none; color: var(--faint);
+    box-shadow: none;
+  }
+  .tab:hover { background: var(--paper-2); transform: none; }
+  .tab.on { background: var(--terra-soft); border-color: #e8d2c7; color: var(--terra); }
+
+  .footnote {
+    margin-top: 9px; font-size: 11px; color: var(--faint);
+  }
+  #toast {
+    position: fixed; bottom: 22px; right: 22px; z-index: 60; max-width: 390px;
+    background: #fff; border: 1px solid var(--line); border-radius: 11px;
+    padding: 12px 16px; font-size: 12.5px; color: var(--ink-2);
+    box-shadow: 0 8px 30px rgba(31,30,28,.12);
+    opacity: 0; transform: translateY(10px); transition: all .26s ease; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: none; }
+  .busy { position: relative; }
+  .busy::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.5), transparent);
+    animation: shimmer 1.1s infinite;
+  }
+  @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::after, *::before { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="logo">
+      <div class="glyph">Δ</div>
+      <div>
+        <h1>Diakrisis</h1>
+        <div class="sub">agent-to-agent firewall · MCP gateway</div>
+      </div>
+    </div>
+    <span class="pill"><span class="dot live"></span> listening</span>
+    <span class="pill mono">/mcp</span>
+    <div class="spacer"></div>
+    <button id="btn-refresh" class="ghost">Refresh</button>
+    <button id="btn-demo" class="primary">Run all agents</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div id="summary"></div>
+
+  <h2 class="sec">The turnstile</h2>
+  <div class="card">
+    <div class="card-h">
+      <h3>Nine gates, in order — each stops what reaches a human</h3>
+      <div class="spacer"></div>
+      <span class="pill mono" id="cap-pill">cap —</span>
+    </div>
+    <div class="card-b">
+      <div class="pipe" id="pipeline"></div>
+      <div class="rail-note">
+        <span class="legend"><i style="background:var(--terra)"></i> stopped here</span>
+        <span class="legend"><i style="background:var(--moss)"></i> delivered untouched</span>
+        <span id="rail-meta"></span>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="sec">Throughput</h2>
+  <div class="stats" id="stats"></div>
+
+  <div class="cols" style="margin-top:18px">
+    <div>
+      <h2 class="sec" style="margin-top:0">Scenarios</h2>
+      <div class="card">
+        <div class="card-h">
+          <h3>Local testing ground</h3>
+          <div class="spacer"></div>
+          <span class="pill mono">5 agents · 3 recipients</span>
+        </div>
+        <div class="card-b"><div class="scen-list" id="scenarios"></div></div>
+        <div class="card-b" style="border-top:1px solid var(--line-2);padding-top:11px;padding-bottom:11px">
+          <span class="footnote">
+            Every run resets state first, so verdicts are always current.
+          </span>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h2 class="sec" style="margin-top:0">On the wire</h2>
+      <div class="card"><div class="card-b" id="agents"></div></div>
+    </div>
+  </div>
+
+  <h2 class="sec">Trace</h2>
+  <div class="trace" id="trace">
+    <div class="card"><div class="empty">Run a scenario above, or POST to <code>/api/submit</code>.</div></div>
+  </div>
+
+  <h2 class="sec">Accepted signals</h2>
+  <div class="card">
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th>Goal</th><th>From → To</th><th>Action</th><th>Urgency</th><th>Imp.</th><th>Fluff</th><th>Status</th>
+        </tr></thead>
+        <tbody id="signals"><tr><td colspan="7" class="empty">No signals yet.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2 class="sec">Quarantine &amp; conflicts</h2>
+  <div class="cols">
+    <div class="card">
+      <div class="card-h"><h3>Artifacts kept out of channels</h3><div class="spacer"></div><span class="pill mono" id="art-count">0</span></div>
+      <div class="card-b" id="artifacts"><div class="empty">Nothing quarantined yet.</div></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Arbitration ledger</h3><div class="spacer"></div><span class="pill mono" id="cfx-count">0</span></div>
+      <div class="card-b" id="conflicts"><div class="empty">No contradictory edits seen.</div></div>
+    </div>
+  </div>
+
+  <h2 class="sec">The digest a human receives</h2>
+  <div class="card">
+    <div class="card-h">
+      <h3>Batched · deduplicated · char-capped</h3>
+      <div class="tabs" id="recipient-tabs"></div>
+    </div>
+    <pre class="digest" id="digest">Run the scenarios, then open a recipient's digest.</pre>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = n => (n === undefined || n === null) ? "—" : Number(n).toLocaleString();
+const clamp = n => Math.max(0, Math.min(100, n));
+
+let STATE = null;
+let LAST_SUMMARY = null;
+let RUNNING = false;
+
+const STAGE_LABELS = {
+  schema: "schema", fluff: "fluff", char_cap: "char_cap",
+  permission: "permission", version_clutter: "version_clutter",
+  conflict: "conflict", dedup: "dedup",
+  importance: "importance", quiet_hours: "quiet_hours",
+};
+
+function toast(msg, ms = 3400) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+async function getJSON(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+
+/* ------------------------------------------------------------ summary */
+function renderSummary(savings, stages, elapsedMs) {
+  if (!savings || !savings.signals_submitted) { $("#summary").innerHTML = ""; return; }
+  const s = savings;
+  const mins = s.minutes_saved;
+  const timeText = mins >= 60
+    ? `${(mins / 60).toFixed(1)} hours`
+    : `${mins} minute${mins === 1 ? "" : "s"}`;
+  const noise = s.noise_pct;
+
+  $("#summary").innerHTML = `
+    <div class="banner">
+      <div class="banner-inner">
+        <div class="banner-lead">
+          <div class="banner-kicker">Run complete${elapsedMs ? ` · ${(elapsedMs / 1000).toFixed(1)}s` : ""}</div>
+          <h2><em>${noise.toFixed(0)}%</em> of noise filtered out —
+              <em>${fmt(s.chars_saved)}</em> characters kept away
+              from humans</h2>
+        </div>
+        <div class="metrics">
+          <div class="metric"><div class="v">${fmt(s.signals_stopped)}</div><div class="k">of ${fmt(s.signals_submitted)} signals stopped</div></div>
+          <div class="metric"><div class="v">${fmt(s.chars_saved)}</div><div class="k">characters saved</div></div>
+          <div class="metric"><div class="v">~${timeText}</div><div class="k">attention reclaimed</div></div>
+        </div>
+      </div>
+      <p class="disclaimer">
+        Estimate: ${s.per_message_seconds}s to triage each suppressed message, plus
+        reading time at ${s.reading_wpm} wpm for the text that never left the gateway.
+        Counted, not inferred — every stop is attributed to one of the gates above.
+      </p>
+    </div>`;
+}
+
+/* ----------------------------------------------------------- pipeline */
+function renderPipeline(s) {
+  const counters = (s.status.stages && s.status.stages.counters) || {};
+  const delivered = counters.delivered || 0;
+  const stops = Object.entries(STAGE_LABELS).map(([key, label], i) => {
+    const n = counters[key] || 0;
+    return `
+      <div class="stage ${n ? "hit" : ""}" data-stage="${key}">
+        <span class="spark"></span>
+        <span class="num">${String(i + 1).padStart(2, "0")}</span>
+        <span class="nm">${label}</span>
+        <div class="ct">${n}<small>${n === 1 ? "stop" : "stops"}</small></div>
+      </div>`;
+  }).join("");
+
+  $("#pipeline").innerHTML = stops + `
+    <div class="stage ${delivered ? "hit" : ""}" data-stage="delivered"
+         style="border-style:dashed;${delivered ? "border-color:#bfdcc8;background:var(--moss-soft)" : ""}">
+      <span class="num">OUT</span>
+      <span class="nm">delivered</span>
+      <div class="ct" style="${delivered ? "color:var(--moss)" : ""}">${delivered}<small>clear</small></div>
+    </div>`;
+
+  const t = s.status.config;
+  $("#cap-pill").textContent = `cap ${t.char_cap} chars`;
+  $("#rail-meta").textContent =
+    `fluff floor ${t.fluff_threshold} · importance floor ${t.importance_threshold} · ` +
+    `dedup ≥ ${t.dedup_similarity} · quiet ${t.quiet_hours.start}–${t.quiet_hours.end}`;
+}
+
+/* Animate the rail in sequence: each stage lights as the eye reaches it. */
+async function sweepPipeline() {
+  const tiles = [...document.querySelectorAll(".stage")];
+  for (const tile of tiles) {
+    tile.classList.add("sweep");
+    await new Promise(r => setTimeout(r, 58));
+    tile.classList.remove("sweep");
+  }
+}
+
+/* -------------------------------------------------------------- meters */
+function renderStats(s) {
+  const c = s.status.counts;
+  const v = c.by_verdict || {};
+  const sav = s.status.savings || {};
+  const cards = [
+    { n: c.signals, l: "signals accepted", h: `of ${fmt(sav.signals_submitted)} submitted` },
+    { n: v.delivered || 0, l: "delivered", h: "cleared to interrupt" },
+    { n: v.queued || 0, l: "queued", h: "folded into digests" },
+    { n: c.artifacts_quarantined, l: "artifacts quarantined", h: "stubs only" },
+    { n: c.conflicts, l: "conflicts arbitrated", h: "first write wins" },
+    { n: (sav.chars_saved || 0).toLocaleString(), l: "characters kept away", h: "never reached a human" },
+  ];
+  $("#stats").innerHTML = cards.map(x => `
+    <div class="stat"><div class="n">${x.n}</div><div class="l">${x.l}</div><div class="h">${x.h}</div></div>
+  `).join("");
+}
+
+function renderAgents(s) {
+  const agents = Object.entries(s.config.agents || {});
+  if (!agents.length) { $("#agents").innerHTML = '<div class="empty">No agents registered. Run a scenario.</div>'; return; }
+  const rows = agents.map(([id, a]) => `
+    <div class="agent-row">
+      <span class="tag">${esc(id)}</span>
+      <span class="tier ${esc(a.tier)}">${esc(a.tier)}</span>
+      <span style="flex:1;text-align:right;color:var(--faint);font-size:11px">${esc(a.owner || "")}</span>
+    </div>`).join("");
+  const recs = Object.entries(s.config.recipients || {}).map(([r, p]) =>
+    `<div class="tzline" style="padding:3px 0">@${esc(r)} · ${esc(p.timezone)} · quiet ${esc(p.quiet_start)}–${esc(p.quiet_end)}</div>`
+  ).join("");
+  $("#agents").innerHTML = rows + (recs ? `<div style="margin-top:12px;padding-top:9px;border-top:1px solid var(--line-2)">${recs}</div>` : "");
+}
+
+function renderSignals(s) {
+  const sigs = (s.signals || []).slice().reverse();
+  if (!sigs.length) { $("#signals").innerHTML = '<tr><td colspan="7" class="empty">No signals yet.</td></tr>'; return; }
+  $("#signals").innerHTML = sigs.map(x => `
+    <tr>
+      <td><div class="goal">${esc(x.goal)}</div><div class="sum">${esc(x.summary)}</div></td>
+      <td class="mono" style="color:var(--faint);font-size:11px">${esc(x.sender)} → ${esc(x.recipient)}</td>
+      <td><span class="tag">${esc(x.expected_action)}</span></td>
+      <td><span class="tag">${esc(x.urgency)}</span></td>
+      <td class="mono">${Math.round(x.importance)}</td>
+      <td class="mono">${Math.round(x.fluff_score)}</td>
+      <td><span class="verdict v-${esc(x.status)}">${esc(x.status)}</span></td>
+    </tr>`).join("");
+}
+
+function renderArtifacts(s) {
+  const arts = Object.values(s.artifacts || {});
+  $("#art-count").textContent = arts.length;
+  if (!arts.length) { $("#artifacts").innerHTML = '<div class="empty">Nothing quarantined yet.</div>'; return; }
+  $("#artifacts").innerHTML = arts.slice().reverse().map(a => `
+    <div class="art-item">
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="tag">${esc(a.kind)}</span>
+        <span class="mono" style="font-size:11.5px">${esc(a.name)}</span>
+        <span style="margin-left:auto;color:var(--faint);font-size:10.5px" class="mono">${fmt(a.size)} B</span>
+      </div>
+      <div class="stub">${esc(a.stub)}</div>
+    </div>`).join("");
+}
+
+function renderConflicts(s) {
+  const c = Object.values(s.conflicts || {});
+  $("#cfx-count").textContent = c.length;
+  if (!c.length) { $("#conflicts").innerHTML = '<div class="empty">No contradictory edits seen.</div>'; return; }
+  $("#conflicts").innerHTML = c.slice().reverse().map(x => `
+    <div class="cfx-item">
+      <div class="mono" style="font-size:11.5px;color:var(--rose)">${esc(x.resource)} · ${esc(x.op)}</div>
+      <div style="font-size:11px;color:var(--dim);margin-top:3px">${esc(x.reason || "competing writes")}</div>
+      <div class="mono" style="font-size:10.5px;color:var(--faint);margin-top:3px">
+        ${esc(x.existing_agent)} accepted · ${esc(x.challenger_agent)} blocked</div>
+    </div>`).join("");
+}
+
+function renderRecipientTabs(s) {
+  const recs = Object.keys(s.config.recipients || {});
+  if (!recs.length) { $("#recipient-tabs").innerHTML = ""; return; }
+  $("#recipient-tabs").innerHTML = recs.map(r =>
+    `<button class="tab" data-r="${esc(r)}">@${esc(r)}</button>`).join("");
+  document.querySelectorAll(".tab").forEach(t => { t.onclick = () => loadDigest(t.dataset.r); });
+  if (!$("#recipient-tabs").dataset.init) {
+    $("#recipient-tabs").dataset.init = "1";
+    loadDigest(recs[0]);
+  }
+}
+
+async function loadDigest(recipient) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.r === recipient));
+  try {
+    const r = await fetch(`/api/digest/${encodeURIComponent(recipient)}.md`);
+    $("#digest").textContent = await r.text();
+  } catch (e) { $("#digest").textContent = "Digest unavailable: " + e.message; }
+}
+
+/* --------------------------------------------------------------- trace */
+const VERDICT_HINT = {
+  rejected: "Compress and resubmit — do not retry verbatim.",
+  blocked: "Read the hint; the write did not happen.",
+  merged: "Folded into an existing entry. Stop sending.",
+  held: "Digest-only; too unimportant to interrupt.",
+  queued: "Held until the recipient's next digest window.",
+  delivered: "Cleared to reach a human now.",
+};
+
+function fluffBlock(step) {
+  // Long rejected payloads collapse by default so the trace stays scannable.
+  const raw = (step.request.summary || "") + (step.request.goal ? "" : "");
+  const r = step.receipt;
+  const body = (step.request.goal ? step.request.goal + "\n\n" : "") + (step.request.summary || "");
+  const chars = r.chars || raw.length || body.length;
+  const isRejected = r.verdict === "rejected";
+  if (!isRejected || body.length < 60) return "";
+  return `
+    <div class="payload" data-payload>
+      <button class="payload-toggle" onclick="togglePayload(this)">
+        <span class="chev">▶</span>
+        <span>Show ${fmt(body.length)} rejected characters</span>
+        <span class="badge">fluff ${Math.round(r.fluff_score || 0)}/100</span>
+      </button>
+      <div class="payload-body">${esc(body)}</div>
+    </div>`;
+}
+
+function togglePayload(btn) {
+  const box = btn.closest("[data-payload]");
+  box.classList.toggle("open");
+  const open = box.classList.contains("open");
+  const n = box.querySelector(".payload-body").textContent.length;
+  btn.querySelector("span:nth-child(2)").textContent =
+    open ? `Hide ${fmt(n)} rejected characters` : `Show ${fmt(n)} rejected characters`;
+}
+
+function renderTrace(result) {
+  const steps = result.steps || [];
+  const head = `
+    <div class="card" style="margin-bottom:4px">
+      <div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <b style="font-family:var(--serif);font-size:14px;font-weight:600">${esc(result.title || "Run")}</b>
+        <span style="color:var(--faint);font-size:11.5px">${esc(result.pain || "")}</span>
+        ${result.clock ? `<span class="pill mono">clock pinned ${esc(result.clock)}</span>` : ""}
+      </div>
+    </div>`;
+
+  const body = steps.map(st => {
+    const r = st.receipt;
+    const imp = Math.round(r.importance || 0);
+    const fluff = Math.round(r.fluff_score || 0);
+    const fluffSafe = fluff >= 55;
+    return `
+    <div class="step">
+      <div class="step-h">
+        <span class="idx">${st.n}</span>
+        <div class="lab">
+          <b>${esc(st.label)}</b>
+          ${st.note ? `<div class="note">${esc(st.note)}</div>` : ""}
+        </div>
+        <span class="verdict v-${esc(r.verdict)}">${esc(r.verdict)}</span>
+      </div>
+      <div class="step-b">
+        <div class="kv"><span class="k">sent</span>
+          <span class="v mono" style="font-size:11px;color:var(--faint)">@${esc(st.sender)} → @${esc(st.recipient)}
+            ${r.stage ? `· stopped at <b style="color:var(--ink-2)">${esc(r.stage)}</b>` : ""}</span></div>
+        ${r.verdict === "rejected" ? "" : `<div class="kv"><span class="k">goal</span><span class="v">${esc(st.request.goal)}</span></div>`}
+        ${r.verdict === "rejected" ? "" : `<div class="kv"><span class="k">summary</span><span class="v">${esc(st.request.summary)}</span></div>`}
+        <div class="kv"><span class="k">asked</span>
+          <span class="v"><span class="tag">${esc(st.request.action)}</span> <span class="tag">${esc(st.request.urgency)}</span>
+          ${r.chars ? `<span style="color:var(--faint);font-size:10.5px;font-family:var(--mono)"> · ${r.chars} chars ${r.truncated ? "after cap" : "on egress"}</span>` : ""}</span></div>
+        ${r.importance !== undefined ? `
+        <div class="kv"><span class="k">importance</span>
+          <span class="v">${imp} / 100
+            <div class="meter"><i style="width:${clamp(imp)}%;background:linear-gradient(90deg,#c98a3c,#7fa46a)"></i></div>
+          </span></div>` : ""}
+        ${r.fluff_score !== undefined ? `
+        <div class="kv"><span class="k">signal</span>
+          <span class="v">${fluff} / 100 density
+            <div class="meter"><i style="width:${clamp(fluff)}%;background:${fluffSafe ? "#7fa46a" : "#c4645a"}"></i></div>
+          </span></div>` : ""}
+        <div class="kv"><span class="k">why</span><span class="v reason">${esc(r.reason || VERDICT_HINT[r.verdict] || "")}</span></div>
+        ${r.suggested ? `<div class="kv"><span class="k">rewrite</span>
+          <span class="v mono" style="font-size:11px;color:var(--slate)">${esc(r.suggested)}</span></div>` : ""}
+        ${r.retry_hint ? `<div class="kv"><span class="k">hint</span>
+          <span class="v" style="color:var(--amber);font-size:11px">${esc(r.retry_hint)}</span></div>` : ""}
+        ${r.delivery_eta ? `<div class="kv"><span class="k">next</span>
+          <span class="v mono" style="font-size:11px;color:var(--dim)">${esc(r.delivery_eta)}</span></div>` : ""}
+        ${fluffBlock(st)}
+      </div>
+    </div>`;
+  }).join("");
+
+  $("#trace").innerHTML = head + body;
+}
+
+/* --------------------------------------------------------------- flow */
+async function refresh() {
+  const s = await getJSON("/api/state");
+  STATE = s;
+  renderPipeline(s);
+  renderStats(s);
+  renderAgents(s);
+  renderSignals(s);
+  renderArtifacts(s);
+  renderConflicts(s);
+  renderRecipientTabs(s);
+  if (LAST_SUMMARY) renderSummary(s.status.savings, s.status.stages, LAST_SUMMARY.elapsed);
+  else if ((s.status.savings || {}).signals_submitted) {
+    renderSummary(s.status.savings, s.status.stages, null);
+  }
+  return s;
+}
+
+async function loadScenarios() {
+  const list = await getJSON("/api/scenarios");
+  const tiles = Object.entries(list);
+  $("#scenarios").innerHTML = tiles.map(([k, v], i) => `
+    <button class="scen" data-k="${esc(k)}">
+      <span class="idx">${String(i + 1).padStart(2, "0")}</span>
+      <span class="t"><b>${esc(v.title)}</b><span>${esc(v.pain)}</span></span>
+    </button>`).join("");
+  document.querySelectorAll(".scen").forEach(el => {
+    el.onclick = () => runScenario(el.dataset.k);
+  });
+}
+
+function markScenario(name) {
+  document.querySelectorAll(".scen").forEach(el =>
+    el.classList.toggle("on", el.dataset.k === name));
+}
+
+async function runScenario(name) {
+  if (RUNNING) return;
+  RUNNING = true;
+  markScenario(name);
+  $("#btn-demo").disabled = true;
+  toast(`Resetting, then running “${name}”…`);
+  try {
+    // Reset first so every run reports only its own verdicts.
+    await fetch("/api/reset", { method: "POST" });
+    const t0 = performance.now();
+    const res = await getJSON(`/api/demo/${encodeURIComponent(name)}`);
+    LAST_SUMMARY = { elapsed: performance.now() - t0 };
+    renderTrace(res);
+    await sweepPipeline();
+    const s = await refresh();
+    renderSummary(s.status.savings, s.status.stages, LAST_SUMMARY.elapsed);
+    if (res.steps && res.steps[0]) loadDigest(res.steps[0].recipient);
+    toast(`${res.title}: ${res.steps.map(x => x.receipt.verdict).join(" · ")}`);
+    $("#trace").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) {
+    toast("Scenario failed: " + e.message);
+  } finally {
+    RUNNING = false;
+    $("#btn-demo").disabled = false;
+  }
+}
+
+$("#btn-refresh").onclick = async () => { await refresh(); toast("Refreshed"); };
+
+$("#btn-demo").onclick = async () => {
+  if (RUNNING) return;
+  RUNNING = true;
+  $("#btn-demo").disabled = true;
+  $("#btn-demo").textContent = "Running…";
+  document.querySelectorAll(".scen").forEach(el => el.classList.remove("on"));
+  toast("Resetting state, then sending the whole agent zoo through the gateway…");
+  try {
+    // The brief's requirement: always start from a clean slate.
+    await fetch("/api/reset", { method: "POST" });
+    const t0 = performance.now();
+    const res = await getJSON("/api/demo");
+    const elapsed = performance.now() - t0;
+    LAST_SUMMARY = { elapsed };
+
+    renderTrace({
+      title: "Full sandbox — every failure mode in one run",
+      pain: `${res.status.counts.signals} signals accepted · 5 agents · 3 recipients`,
+      steps: res.scenarios.flatMap(sc =>
+        sc.steps.map(st => ({ ...st, label: st.label }))),
+    });
+    await sweepPipeline();
+    const s = await refresh();
+    renderSummary(s.status.savings, s.status.stages, elapsed);
+    toast(`${res.status.savings.signals_submitted} signals through the turnstile · ` +
+          `${res.status.savings.noise_pct}% filtered`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (e) {
+    toast("Demo failed: " + e.message);
+  } finally {
+    RUNNING = false;
+    $("#btn-demo").disabled = false;
+    $("#btn-demo").textContent = "Run all agents";
+  }
+};
+
+window.togglePayload = togglePayload;
+loadScenarios();
+refresh().catch(e => toast("Gateway unreachable: " + e.message));
+setInterval(() => { if (!RUNNING) refresh().catch(() => {}); }, 6000);
+</script>
+</body>
+</html>
