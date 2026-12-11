@@ -11,10 +11,21 @@ from diakrisis.gateway import Gateway
 from diakrisis.schemas import Verdict
 from diakrisis.store import GatewayStore
 
+# Every test runs at a fixed weekday noon in UTC, which is 15:00 in Moscow and
+# 07:00 in New York. That single choice keeps the suite off the wall clock:
+# Dana/Ilya (Europe/Moscow, quiet 22:00-09:00) are awake, Mira
+# (America/New_York) is just waking up. Tests that care about quiet hours pin
+# their own clock on top of this; everything else gets a stable baseline.
+NOON_UTC = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+
+
+def _noon() -> datetime:
+    return NOON_UTC
+
 
 @pytest.fixture()
 def gw(tmp_path):
-    gateway = Gateway(GatewayStore(tmp_path))
+    gateway = Gateway(GatewayStore(tmp_path), clock=_noon)
     seed_world(gateway)
     return gateway
 
