@@ -384,11 +384,13 @@ of these from `static/`; `assets/` holds the source and the generator.
 
 For contexts that want a photographic mark rather than a vector — a README
 banner, a slide, a store listing — `assets/logo-3d.png` is a **real render**,
-not a shaded SVG. `assets/render3d.py` builds the drum, bore, rim bevel and wire
-grid as signed-distance geometry and ray-marches it: shadows are traced by
-shadow rays, crevices darken from sampled ambient occlusion, and the wire catches
-a specular highlight because it is the only metal in the scene. It is a dev-only
-script (numpy + pillow, ~100s at 1200px); the shipped SVG needs neither.
+not a shaded SVG. `assets/render3d.py` models an actual laboratory test sieve:
+a thin steel band with a rolled edge, a fine screen clamped just below the rim,
+brushed stainless for the body. The drum, bore and edge are signed-distance
+geometry ray-marched per pixel; the screen is a procedural weave evaluated
+analytically, because a mesh that fine cannot be marched as individual wire
+without aliasing into noise. Dev-only (numpy + pillow, about a minute at
+1400px); the shipped SVG needs neither.
 
 ---
 
