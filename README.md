@@ -360,7 +360,7 @@ diakrisis/
   web.py        Starlette app: /mcp + dashboard + JSON API
   demo.py       5 conflicting sub-agents, 7 replayable scenarios
   store.py      atomic JSON state, audit log
-static/index.html  operator dashboard
+  webui/        operator dashboard + icon source, shipped in the wheel
 tests/          94 tests: unit, pipeline, MCP stdio, MCP HTTP
 ```
 

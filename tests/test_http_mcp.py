@@ -238,3 +238,32 @@ class TestDerivedIcons:
         assert "/icon/128.png" in html
         for ref in ("/icon/34.png", "/icon/128.png"):
             assert client.get(ref).status_code == 200
+
+
+class TestPackaging:
+    """The dashboard must be reachable from an installed copy, not just a checkout.
+
+    Regression guard: shipping the HTML in `static/` at the repo root meant the
+    wheel contained only Python. Installed, `/` returned 500 and the icon routes
+    404'd, and every test in this file still passed because a source checkout
+    has `static/` right there.
+    """
+
+    def test_dashboard_and_icon_source_live_inside_the_package(self):
+        from diakrisis import web
+
+        assert web.STATIC_DIR.name == "webui"
+        assert (web.STATIC_DIR / "index.html").exists()
+        assert web.ICON_SOURCE.exists(), "icon source must travel with the package"
+
+    def test_icon_source_is_the_declared_extra(self):
+        import tomllib
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        meta = tomllib.loads((root / "pyproject.toml").read_text())
+        web_extra = meta["project"]["optional-dependencies"]["web"]
+        joined = " ".join(web_extra).lower()
+        # the icon route imports Pillow; declaring it in `web` is what makes a
+        # fresh `pip install diakrisis-mcp[web]` serve its own favicon
+        assert "pillow" in joined
