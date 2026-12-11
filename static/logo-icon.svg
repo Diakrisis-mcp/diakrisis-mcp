@@ -1,29 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"
      width="512" height="512" role="img" aria-labelledby="title desc">
   <title id="title">Diakrisis</title>
-  <desc id="desc">A round sieve seen from above: a rim, a drum wall, and a fine mesh floor.</desc>
+  <desc id="desc">A round sieve seen from above: a rim, a drum wall, and a recessed wire mesh floor.</desc>
 
   <defs>
-    <ellipse id="inner" cx="256" cy="236" rx="144.0" ry="94.3"/>
-    <clipPath id="meshClip"><use href="#inner"/></clipPath>
+    <ellipse id="rimIn" cx="256" cy="236" rx="144.0" ry="94.3"/>
+    <ellipse id="floor" cx="256" cy="280.0" rx="132.0" ry="63.4"/>
+    <clipPath id="floorClip"><use href="#floor"/></clipPath>
+    <clipPath id="rimInClip"><use href="#rimIn"/></clipPath>
+    <linearGradient id="wallShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7E3722" stop-opacity="0.62"/>
+      <stop offset="1" stop-color="#7E3722" stop-opacity="0.10"/>
+    </linearGradient>
   </defs>
 
-  <!-- drum wall: the silhouette that makes it a vessel, not a ring -->
-  <path d="M86.0 236.0A170.0 111.4 0 0 0 426.0 236.0L426.0 310A170.0 111.4 0 0 1 86.0 310Z" fill="#A94E33"/>
+  <!-- drum wall: makes it a vessel rather than a ring -->
+  <path d="M86.0 236.0A170.0 111.4 0 0 0 426.0 236.0L426.0 314A170.0 111.4 0 0 1 86.0 314Z" fill="#A94E33"/>
 
-  <!-- top surface of the rim, with the interior punched out of it -->
+  <!-- top surface of the rim -->
   <ellipse cx="256" cy="236" rx="170.0" ry="111.4" fill="#C96442"/>
-  <use href="#inner" fill="#B8573A"/>
 
-  <!-- the mesh: concentric rings, the way sieve wire is actually woven -->
-  <g clip-path="url(#meshClip)" stroke="#FDF6F1" stroke-width="7.0"
-     stroke-linecap="round" fill="none" opacity="1.0">
-    <path d="M228.4 236.0A27.6 18.1 0 1 0 283.6 236.0A27.6 18.1 0 1 0 228.4 236.0 M200.8 236.0A55.2 36.2 0 1 0 311.2 236.0A55.2 36.2 0 1 0 200.8 236.0 M173.2 236.0A82.8 54.2 0 1 0 338.8 236.0A82.8 54.2 0 1 0 173.2 236.0 M145.6 236.0A110.4 72.3 0 1 0 366.4 236.0A110.4 72.3 0 1 0 145.6 236.0 M256.0 236.0L394.0 236.0 M256.0 236.0L367.6 289.1 M256.0 236.0L298.6 322.0 M256.0 236.0L213.4 322.0 M256.0 236.0L144.4 289.1 M256.0 236.0L118.0 236.0 M256.0 236.0L144.4 182.9 M256.0 236.0L213.4 150.0 M256.0 236.0L298.6 150.0 M256.0 236.0L367.6 182.9"/>
+  <!-- the inside of the drum, seen through the opening. The far wall is in
+       shadow, which is what sells the depth. -->
+  <use href="#rimIn" fill="#B8573A"/>
+  <g clip-path="url(#rimInClip)">
+    <path d="M86.0 236.0A170.0 111.4 0 0 0 426.0 236.0L426.0 314A170.0 111.4 0 0 1 86.0 314Z" fill="url(#wallShade)"/>
   </g>
 
-  <!-- the interior recedes: a whisper of shadow under the far rim -->
-  <path d="M112.0 236.0
-           A144.0 94.3 0 0 1 400.0 236.0"
-        fill="none" stroke="#A94E33" stroke-width="9"
-        stroke-linecap="round" opacity="0.30"/>
+  <!-- the mesh floor, sunk below the rim -->
+  <use href="#floor" fill="#7E3722" opacity="0.42"/>
+  <g clip-path="url(#floorClip)" stroke="#FDF6F1" stroke-width="6.0"
+     stroke-linecap="round" fill="none" opacity="0.95">
+    <path d="M150.4 242.0H361.6 M126.7 267.3H385.3 M126.7 292.7H385.3 M150.4 318.0H361.6 M176.8 229.3V330.7 M229.6 217.9V342.1 M282.4 217.9V342.1 M335.2 229.3V330.7"/>
+  </g>
+  <!-- the floor's own rim, where it meets the wall -->
+  <use href="#floor" fill="none" stroke="#A94E33" stroke-width="5" opacity="0.42"/>
 </svg>

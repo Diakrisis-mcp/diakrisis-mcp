@@ -350,20 +350,26 @@ one works: coarse material stays behind, only what is fine enough falls through.
 That is the entire product, so the logo does not have to explain it.
 
 It is **generated geometry, not a drawing** (`assets/make_logo.py`, no
-dependencies): the opening is an ellipse foreshortened to the 3/4 angle of the
-reference photographs, the mesh is concentric rings crossed by radial warp
-because sieve wire is woven in circles, and the drum wall is the front arc
-pushed down so the silhouette is one vessel rather than a stack of ellipses.
+dependencies). Two details carry it, and both had to be corrected:
 
-Three size tiers, because a 9-ring weave at 16px is 2.5px of wire per ring and
-fuses into a flat disc. Each tier was rendered at the sizes it is meant for and
-compared before being committed:
+- **The weave is square.** Concentric rings crossed by radial spokes converge
+  on one centre point and read as a spider web. A real sieve is a square weave;
+  a sheared square has no implied centre.
+- **The mesh sits inside the drum.** Looking down into a cylinder at an angle
+  compresses the far half of the floor and shifts the whole plane down by an
+  amount proportional to depth. That projection (`FLOOR_DROP`, `FLOOR_FLAT`) is
+  what makes the weave read as recessed behind the rim rather than painted
+  across the opening.
 
-| File | Mesh | Use at |
+Three size tiers, because a 9x9 weave at 16px is under 2px of wire per thread
+and fuses into a flat disc. Each tier was rendered at the sizes it is meant for
+and compared before being committed:
+
+| File | Weave | Use at |
 |---|---|---|
-| `logo.svg` | 9 rings + 20 spokes | ≥ 128px |
-| `logo-compact.svg` | 7 rings + 14 spokes | 48–128px |
-| `logo-icon.svg` | 4 rings + 10 spokes | 16–48px, favicon |
+| `logo.svg` | 9 × 9 | ≥ 128px |
+| `logo-compact.svg` | 7 × 7 | 48–128px |
+| `logo-icon.svg` | 5 × 5 | 16–48px, favicon |
 | `logo-mono.svg` | single colour | stamps, one-colour print |
 
 `favicon.ico` carries 16, 32, 48 and 256px in one file. The dashboard serves all
