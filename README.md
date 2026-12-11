@@ -116,6 +116,24 @@ Slack/email/tickets. The turnstile is only a turnstile if it is the only door.
 
 For HTTP clients, the streamable-HTTP endpoint is `http://localhost:8000/mcp`.
 
+#### HTTP deployment notes
+
+MCP's DNS-rebinding protection is **on**; the allowlist covers loopback plus
+anything you declare:
+
+```bash
+# hostnames your users will actually reach the gateway on
+DIAKRISIS_ALLOWED_HOSTS="diakrisis.internal,diakrisis.example.com" \
+DIAKRISIS_ALLOWED_ORIGINS="https://diakrisis.internal" \
+  .venv/bin/python -m diakrisis --http --port 8000
+
+# last resort, only behind a proxy that already pins Host
+DIAKRISIS_UNSAFE_PUBLIC_MCP=1 .venv/bin/python -m diakrisis --http
+```
+
+A wildcard (`*`) is deliberately not supported: an unprotected MCP endpoint on
+a shared host is a remote-write primitive for any page that can reach it.
+
 ### What the agent sees
 
 ```
@@ -182,7 +200,7 @@ diakrisis/
   demo.py       five conflicting sub-agents and six scenarios
   store.py      atomic JSON state, audit log
 web/index.html  operator dashboard
-tests/          61 unit + end-to-end + real MCP protocol tests
+tests/          76 tests: unit, pipeline, MCP stdio, MCP HTTP
 ```
 
 Persistence is a single atomic JSON document (`DIAKRISIS_HOME/state.json`).
@@ -200,6 +218,12 @@ operator needs to be able to `cat` the queue at 3 AM when an agent misbehaves.
 `tests/test_mcp_protocol.py` spins up the actual server over stdio and drives
 it with the actual MCP client — the failure mode that would otherwise only show
 up in someone's `mcp.json` at 2 AM.
+
+`tests/test_http_mcp.py` covers the two transport traps that stdio tests cannot
+see: a mounted ASGI app does not run its own lifespan (the MCP session manager
+never starts → every request 500s), and Starlette redirects `POST /mcp` to
+`/mcp/`, which clients do not replay with a body. Both are asserted against the
+real app object.
 
 The quiet-hours tests inject a clock into the `Gateway`; that is the single
 seam that makes a 3 AM decision testable without waiting until 3 AM.

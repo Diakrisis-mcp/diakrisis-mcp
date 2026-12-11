@@ -5,7 +5,7 @@ Diakrisis exposes three surfaces over the same pipeline:
 | Surface | Endpoint | For |
 |---|---|---|
 | MCP stdio | `python -m diakrisis` | an agent's local MCP client |
-| MCP streamable HTTP | `POST /mcp` | remote/Hosted agent runtimes |
+| MCP streamable HTTP | `POST /mcp` | remote/hosted agent runtimes |
 | Operator JSON/HTTP | `/api/*` + dashboard at `/` | humans watching the firewall |
 
 Every surface calls the same `Gateway.submit`.
@@ -122,7 +122,20 @@ curl -s localhost:8000/api/submit -H 'content-type: application/json' -d '{
 
 ---
 
-## 5. Thresholds
+## 5. HTTP transport configuration
+
+| Env var | Purpose |
+|---|---|
+| `DIAKRISIS_HOME` | state directory (default `~/.diakrisis`) |
+| `DIAKRISIS_ALLOWED_HOSTS` | comma-separated hostnames for DNS-rebinding protection; loopback is always allowed |
+| `DIAKRISIS_ALLOWED_ORIGINS` | comma-separated origins, for browser-based MCP clients |
+| `DIAKRISIS_UNSAFE_PUBLIC_MCP=1` | disable rebinding protection entirely |
+| `DIAKRISIS_NOW` | pin the gateway clock (ISO-8601), for reproducing quiet-hours behaviour |
+
+`POST /mcp` is served directly — no 307 to `/mcp/`. Foreign `Host` headers get
+`421`. There is no wildcard option.
+
+## 6. Thresholds
 
 Adjustable in `state.json` under `config` (or via `GatewayStore.update_config`):
 
