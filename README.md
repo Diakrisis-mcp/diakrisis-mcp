@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" alt="" width="88" align="right">
+
 # Diakrisis
 
 **An agent-to-agent firewall.** A neutral MCP gateway that stands between a
@@ -338,6 +340,34 @@ and one you have to scroll through.
 colour — moss for delivered, amber for held/queued, slate for merged, rose for
 blocked/rejected. Low-chroma paper everywhere else, so the only saturated
 pixels on screen are the ones carrying meaning.
+
+---
+
+## The mark
+
+A sieve, because it is the oldest filter there is and everyone already knows how
+one works: coarse material stays behind, only what is fine enough falls through.
+That is the entire product, so the logo does not have to explain it.
+
+It is **generated geometry, not a drawing** (`assets/make_logo.py`, no
+dependencies): the opening is an ellipse foreshortened to the 3/4 angle of the
+reference photographs, the mesh is concentric rings crossed by radial warp
+because sieve wire is woven in circles, and the drum wall is the front arc
+pushed down so the silhouette is one vessel rather than a stack of ellipses.
+
+Three size tiers, because a 9-ring weave at 16px is 2.5px of wire per ring and
+fuses into a flat disc. Each tier was rendered at the sizes it is meant for and
+compared before being committed:
+
+| File | Mesh | Use at |
+|---|---|---|
+| `logo.svg` | 9 rings + 20 spokes | ≥ 128px |
+| `logo-compact.svg` | 7 rings + 14 spokes | 48–128px |
+| `logo-icon.svg` | 4 rings + 10 spokes | 16–48px, favicon |
+| `logo-mono.svg` | single colour | stamps, one-colour print |
+
+`favicon.ico` carries 16, 32, 48 and 256px in one file. The dashboard serves all
+of these from `static/`; `assets/` holds the source and the generator.
 
 ---
 
