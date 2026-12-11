@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Diakrisis — Agent-to-Agent Firewall</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #12151a;
+    --panel-2: #171b21;
+    --line: #232932;
+    --ink: #e8ecf1;
+    --dim: #8b95a3;
+    --faint: #5c6675;
+    --pass: #4ade80;
+    --hold: #fbbf24;
+    --block: #f87171;
+    --merge: #60a5fa;
+    --accent: #c084fc;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+  body { font-size: 14px; line-height: 1.5; }
+  a { color: var(--merge); text-decoration: none; }
+  code, .mono { font-family: var(--mono); font-size: 12px; }
+
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 24px 80px; }
+
+  header.top {
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, #0e1116 0%, #0b0d10 100%);
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: blur(8px);
+  }
+  .top-inner {
+    max-width: 1320px; margin: 0 auto; padding: 18px 24px;
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  }
+  .logo { display: flex; align-items: center; gap: 11px; }
+  .glyph {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: conic-gradient(from 210deg, var(--accent), var(--merge), var(--pass), var(--accent));
+    display: grid; place-items: center; font-weight: 800; color: #0b0d10; font-size: 15px;
+  }
+  .logo h1 { font-size: 16px; margin: 0; letter-spacing: .2px; font-weight: 650; }
+  .logo .sub { font-size: 11.5px; color: var(--faint); margin-top: -2px; }
+  .spacer { flex: 1; }
+
+  .pill {
+    border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px;
+    font-size: 11.5px; color: var(--dim); background: var(--panel);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pass); }
+  .dot.live { animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+
+  button {
+    font-family: var(--sans); font-size: 12.5px; font-weight: 550;
+    background: var(--panel-2); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 13px; cursor: pointer; transition: all .13s;
+  }
+  button:hover { border-color: #38414f; background: #1c222a; }
+  button.primary { background: var(--accent); color: #14061f; border-color: var(--accent); font-weight: 650; }
+  button.primary:hover { filter: brightness(1.12); }
+  button.sm { padding: 4px 9px; font-size: 11.5px; }
+
+  h2.sec {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 1.3px;
+    color: var(--faint); margin: 34px 0 12px; font-weight: 600;
+  }
+
+  .grid { display: grid; gap: 14px; }
+  .stats { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
+  .stat {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 14px 16px;
+  }
+  .stat .n { font-size: 25px; font-weight: 680; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+  .stat .l { font-size: 11.5px; color: var(--dim); margin-top: 1px; }
+  .stat .h { font-size: 10.5px; color: var(--faint); margin-top: 4px; }
+
+  .cols { display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
+  .card-h {
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px; background: var(--panel-2);
+  }
+  .card-h h3 { margin: 0; font-size: 13px; font-weight: 620; }
+  .card-b { padding: 14px 16px; }
+
+  /* pipeline */
+  .pipe { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stage {
+    font-family: var(--mono); font-size: 11px; padding: 5px 9px; border-radius: 6px;
+    background: #0e1216; border: 1px solid var(--line); color: var(--dim);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .stage i { color: var(--faint); font-style: normal; font-size: 9.5px; }
+  .stage.hot { border-color: #3a2f52; color: #d8c6ff; background: #16101f; }
+
+  /* scenario runner */
+  .scen-list { display: grid; gap: 7px; }
+  .scen {
+    display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+    border: 1px solid var(--line); border-radius: 9px; background: #0e1216;
+    cursor: pointer; transition: all .12s;
+  }
+  .scen:hover { border-color: #38414f; background: #12171d; }
+  .scen .t { flex: 1; }
+  .scen .t b { font-size: 12.5px; font-weight: 580; display: block; }
+  .scen .t span { font-size: 11px; color: var(--faint); }
+
+  /* trace */
+  .trace { display: grid; gap: 9px; }
+  .step {
+    border: 1px solid var(--line); border-radius: 10px; background: #0e1216; overflow: hidden;
+  }
+  .step-h { padding: 10px 13px; display: flex; gap: 10px; align-items: flex-start; }
+  .step-h .idx {
+    font-family: var(--mono); font-size: 10.5px; color: var(--faint);
+    background: #12171d; border: 1px solid var(--line); border-radius: 5px;
+    padding: 2px 6px; flex-shrink: 0; margin-top: 1px;
+  }
+  .step-h .lab { flex: 1; }
+  .step-h .lab b { font-size: 12.5px; font-weight: 560; display: block; }
+  .step-h .lab .note { font-size: 11px; color: var(--faint); margin-top: 2px; font-style: italic; }
+
+  .verdict {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .4px;
+    padding: 3px 8px; border-radius: 5px; text-transform: uppercase; flex-shrink: 0;
+  }
+  .v-delivered { color: var(--pass); background: rgba(74,222,128,.11); border: 1px solid rgba(74,222,128,.3); }
+  .v-queued    { color: var(--hold); background: rgba(251,191,36,.1);  border: 1px solid rgba(251,191,36,.28); }
+  .v-merged    { color: var(--merge); background: rgba(96,165,250,.1); border: 1px solid rgba(96,165,250,.28); }
+  .v-held      { color: var(--hold); background: rgba(251,191,36,.07); border: 1px solid rgba(251,191,36,.22); }
+  .v-blocked   { color: var(--block); background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.3); }
+  .v-rejected  { color: var(--block); background: rgba(248,113,113,.13); border: 1px solid rgba(248,113,113,.36); }
+
+  .step-b { padding: 0 13px 11px; display: grid; gap: 7px; }
+  .kv { display: flex; gap: 8px; font-size: 11.5px; }
+  .kv .k { color: var(--faint); min-width: 66px; flex-shrink: 0; font-family: var(--mono); font-size: 10.5px; padding-top: 1px; }
+  .kv .v { color: var(--dim); flex: 1; word-break: break-word; }
+  .reason { color: #c4ccd8; }
+  .bar { height: 3px; border-radius: 2px; background: #1a2027; overflow: hidden; margin-top: 3px; }
+  .bar > i { display: block; height: 100%; border-radius: 2px; }
+
+  /* table */
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .8px;
+    color: var(--faint); font-weight: 600; padding: 8px 16px; border-bottom: 1px solid var(--line);
+    background: var(--panel-2); position: sticky; top: 0;
+  }
+  td { padding: 9px 16px; border-bottom: 1px solid #1a1e25; font-size: 12px; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td .goal { color: var(--ink); font-weight: 500; }
+  td .sum { color: var(--faint); font-size: 11px; margin-top: 1px; }
+  .tag {
+    font-family: var(--mono); font-size: 10px; padding: 2px 6px; border-radius: 4px;
+    background: #171c23; border: 1px solid var(--line); color: var(--dim); white-space: nowrap;
+  }
+
+  /* digest */
+  pre.digest {
+    margin: 0; padding: 14px 16px; background: #0a0c0f; border-radius: 0 0 10px 10px;
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.65; color: #b8c2cf;
+    white-space: pre-wrap; word-break: break-word; max-height: 340px; overflow: auto;
+  }
+  .tabs { display: flex; gap: 5px; margin-left: auto; }
+  .tab {
+    font-size: 11px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+    border: 1px solid transparent; color: var(--faint); background: none;
+  }
+  .tab.on { background: #0e1216; border-color: var(--line); color: var(--ink); }
+
+  .empty { padding: 26px 16px; text-align: center; color: var(--faint); font-size: 12px; }
+  .stub { font-family: var(--mono); font-size: 11px; color: var(--hold); word-break: break-word; }
+  .muted { color: var(--faint); }
+
+  #toast {
+    position: fixed; bottom: 22px; right: 22px; background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 9px; padding: 11px 15px; font-size: 12.5px;
+    opacity: 0; transform: translateY(8px); transition: all .22s; pointer-events: none; z-index: 50;
+    max-width: 380px;
+  }
+  #toast.show { opacity: 1; transform: none; }
+  .scroll { max-height: 420px; overflow: auto; }
+  .demo-note {
+    font-size: 11.5px; color: var(--faint); padding: 10px 16px; border-top: 1px solid var(--line);
+    background: #0d1014;
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="logo">
+      <div class="glyph">∆</div>
+      <div>
+        <h1>Diakrisis</h1>
+        <div class="sub">agent-to-agent firewall · MCP gateway</div>
+      </div>
+    </div>
+    <span class="pill"><span class="dot live"></span> gateway listening</span>
+    <span class="pill mono" id="mcp-endpoint">/mcp</span>
+    <div class="spacer"></div>
+    <button id="btn-refresh">Refresh</button>
+    <button class="primary" id="btn-demo">Run all agents</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <h2 class="sec">Live firewall</h2>
+  <div class="grid stats" id="stats"></div>
+
+  <h2 class="sec">The turnstile</h2>
+  <div class="card">
+    <div class="card-h">
+      <h3>Every signal walks these nine stages, in this order</h3>
+      <div class="spacer"></div>
+      <span class="pill mono" id="cap-pill">cap —</span>
+    </div>
+    <div class="card-b">
+      <div class="pipe" id="pipeline"></div>
+      <div class="demo-note" id="thresholds" style="border:none;background:none;padding:12px 0 0"></div>
+    </div>
+  </div>
+
+  <div class="cols" style="margin-top:14px">
+    <div>
+      <h2 class="sec" style="margin-top:0">Simulated sub-agents</h2>
+      <div class="card">
+        <div class="card-h">
+          <h3>Local testing ground</h3>
+          <div class="spacer"></div>
+          <span class="pill mono">5 agents · 3 recipients</span>
+        </div>
+        <div class="card-b">
+          <div class="scen-list" id="scenarios"></div>
+        </div>
+        <div class="demo-note">
+          Each scenario replays a real failure mode from the brief through the
+          live gateway. Verdicts are computed, not scripted.
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h2 class="sec" style="margin-top:0">Agents on the wire</h2>
+      <div class="card">
+        <div class="card-b" id="agents"></div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="sec">Trace</h2>
+  <div class="trace" id="trace">
+    <div class="card"><div class="empty">Run a scenario above, or POST to <code>/api/submit</code>.</div></div>
+  </div>
+
+  <h2 class="sec">Accepted signals</h2>
+  <div class="card">
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Goal</th><th>From → To</th><th>Action</th><th>Urgency</th><th>Importance</th><th>Fluff</th><th>Status</th></tr>
+        </thead>
+        <tbody id="signals"><tr><td colspan="7" class="empty">No signals yet.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2 class="sec">Quarantine &amp; conflicts</h2>
+  <div class="cols">
+    <div class="card">
+      <div class="card-h"><h3>Artifacts kept out of channels</h3><div class="spacer"></div><span class="pill" id="art-count">0</span></div>
+      <div class="card-b" id="artifacts"><div class="empty">Nothing quarantined yet.</div></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Arbitration ledger</h3><div class="spacer"></div><span class="pill" id="cfx-count">0</span></div>
+      <div class="card-b" id="conflicts"><div class="empty">No contradictory edits seen.</div></div>
+    </div>
+  </div>
+
+  <h2 class="sec">The digest a human actually receives</h2>
+  <div class="card">
+    <div class="card-h">
+      <h3>Batched, deduplicated, char-capped</h3>
+      <div class="tabs" id="recipient-tabs"></div>
+    </div>
+    <pre class="digest" id="digest">Run the scenarios, then open a recipient's digest.</pre>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let STATE = null;
+let ACTIVE_SCENARIO = null;
+
+const fmt = (n) => (n === undefined || n === null) ? "—" : n.toLocaleString();
+const pct = (n) => Math.max(0, Math.min(100, n));
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+async function getJSON(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+
+function verdictClass(v) { return `v-${v}`; }
+
+function renderStats(s) {
+  const c = s.status.counts;
+  const v = c.by_verdict || {};
+  const chars = s.status.characters;
+  const cards = [
+    { n: c.signals, l: "signals submitted", h: "through the turnstile" },
+    { n: v.delivered || 0, l: "delivered", h: "cleared to interrupt" },
+    { n: v.queued || 0, l: "queued", h: "folded into digests" },
+    { n: v.merged || 0, l: "merged", h: "duplicates collapsed" },
+    { n: (v.held || 0) + (v.blocked || 0) + (v.rejected || 0), l: "stopped", h: "held · blocked · rejected" },
+    { n: c.artifacts_quarantined, l: "artifacts quarantined", h: "stubs only" },
+    { n: fmt(chars.suppressed_at_door), l: "chars kept away", h: "never reached a human" },
+  ];
+  $("#stats").innerHTML = cards.map((c) => `
+    <div class="stat"><div class="n">${c.n}</div><div class="l">${c.l}</div><div class="h">${c.h}</div></div>
+  `).join("");
+}
+
+function renderPipeline(s) {
+  const stages = s.pipeline.map((p, i) => `
+    <div class="stage ${i < 2 ? "hot" : ""}"><i>${String(i + 1).padStart(2, "0")}</i>${p}</div>
+  `).join("");
+  $("#pipeline").innerHTML = stages;
+  const t = s.status.config;
+  $("#thresholds").innerHTML = `
+    fluff score floor <b>${t.fluff_threshold}</b> ·
+    importance floor <b>${t.importance_threshold}</b> ·
+    char cap <b>${t.char_cap}</b> ·
+    dedup ≥ <b>${t.dedup_similarity}</b> ·
+    digest every <b>${t.digest_interval_hours}h</b> ·
+    quiet hours <b>${t.quiet_hours.start}–${t.quiet_hours.end}</b> local
+  `;
+  $("#cap-pill").textContent = `cap ${t.char_cap} chars`;
+}
+
+function renderAgents(s) {
+  const agents = Object.entries(s.config.agents || {});
+  if (!agents.length) { $("#agents").innerHTML = '<div class="empty">No agents registered. Run a scenario.</div>'; return; }
+  $("#agents").innerHTML = agents.map(([id, a]) => `
+    <div style="display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid #1a1e25">
+      <span class="tag">${id}</span>
+      <span class="tag" style="color:${a.tier === "internal" ? "var(--pass)" : a.tier === "contractor" ? "var(--hold)" : "var(--block)"}">${a.tier}</span>
+      <span class="muted" style="font-size:11px;flex:1;text-align:right">${a.owner || ""}</span>
+    </div>
+  `).join("") + `
+    <div style="margin-top:11px;font-size:11px;color:var(--faint)">
+      ${Object.entries(s.config.recipients || {}).map(([r, p]) =>
+        `<div style="padding:2px 0">@${r} · ${p.timezone} · quiet ${p.quiet_start}–${p.quiet_end}</div>`).join("")}
+    </div>`;
+}
+
+function renderSignals(s) {
+  const sigs = (s.signals || []).slice().reverse();
+  if (!sigs.length) { $("#signals").innerHTML = '<tr><td colspan="7" class="empty">No signals yet.</td></tr>'; return; }
+  $("#signals").innerHTML = sigs.map((x) => `
+    <tr>
+      <td><div class="goal">${esc(x.goal)}</div><div class="sum">${esc(x.summary)}</div></td>
+      <td class="mono" style="color:var(--faint)">${esc(x.sender)} → ${esc(x.recipient)}</td>
+      <td><span class="tag">${x.expected_action}</span></td>
+      <td><span class="tag">${x.urgency}</span></td>
+      <td class="mono">${Math.round(x.importance)}</td>
+      <td class="mono">${Math.round(x.fluff_score)}</td>
+      <td><span class="verdict ${verdictClass(x.status)}">${x.status}</span></td>
+    </tr>
+  `).join("");
+}
+
+function renderArtifacts(s) {
+  const arts = Object.values(s.artifacts || {});
+  $("#art-count").textContent = arts.length;
+  if (!arts.length) { $("#artifacts").innerHTML = '<div class="empty">Nothing quarantined yet.</div>'; return; }
+  $("#artifacts").innerHTML = arts.slice().reverse().map((a) => `
+    <div style="padding:8px 0;border-bottom:1px solid #1a1e25">
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="tag">${a.kind}</span>
+        <span class="mono" style="font-size:11.5px">${esc(a.name)}</span>
+        <span class="muted mono" style="margin-left:auto;font-size:10.5px">${fmt(a.size)} B</span>
+      </div>
+      <div class="stub" style="margin-top:5px">${esc(a.stub)}</div>
+    </div>
+  `).join("");
+}
+
+function renderConflicts(s) {
+  const c = Object.values(s.conflicts || {});
+  $("#cfx-count").textContent = c.length;
+  if (!c.length) { $("#conflicts").innerHTML = '<div class="empty">No contradictory edits seen.</div>'; return; }
+  $("#conflicts").innerHTML = c.slice().reverse().map((x) => `
+    <div style="padding:8px 0;border-bottom:1px solid #1a1e25">
+      <div class="mono" style="font-size:11.5px;color:var(--block)">${esc(x.resource)} · ${x.op}</div>
+      <div style="font-size:11px;color:var(--dim);margin-top:3px">${esc(x.reason || "competing writes")}</div>
+      <div class="muted mono" style="font-size:10.5px;margin-top:3px">
+        ${esc(x.existing_agent)} (accepted) vs ${esc(x.challenger_agent)} (blocked)
+      </div>
+    </div>
+  `).join("");
+}
+
+function renderRecipientTabs(s) {
+  const recs = Object.keys(s.config.recipients || {});
+  if (!recs.length) { $("#recipient-tabs").innerHTML = ""; return; }
+  $("#recipient-tabs").innerHTML = recs.map((r) =>
+    `<button class="tab" data-r="${r}">@${r}</button>`).join("");
+  document.querySelectorAll(".tab").forEach((t) => {
+    t.onclick = () => loadDigest(t.dataset.r);
+  });
+  if (!$("#recipient-tabs").dataset.init) {
+    $("#recipient-tabs").dataset.init = "1";
+    loadDigest(recs[0]);
+  }
+}
+
+async function loadDigest(recipient) {
+  document.querySelectorAll(".tab").forEach((t) =>
+    t.classList.toggle("on", t.dataset.r === recipient));
+  try {
+    const r = await fetch(`/api/digest/${recipient}.md`);
+    $("#digest").textContent = await r.text();
+  } catch (e) {
+    $("#digest").textContent = "Digest unavailable: " + e.message;
+  }
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function renderTrace(result) {
+  const steps = result.steps || [];
+  const head = `
+    <div class="card" style="margin-bottom:9px">
+      <div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <b style="font-size:13px">${esc(result.title)}</b>
+        <span class="muted" style="font-size:11.5px">${esc(result.pain)}</span>
+        ${result.clock ? `<span class="pill mono">clock pinned to ${esc(result.clock)}</span>` : ""}
+      </div>
+    </div>`;
+  const body = steps.map((st) => {
+    const r = st.receipt;
+    const imp = r.importance || 0;
+    const fluff = r.fluff_score || 0;
+    return `
+    <div class="step">
+      <div class="step-h">
+        <span class="idx">${st.n}</span>
+        <div class="lab">
+          <b>${esc(st.label)}</b>
+          ${st.note ? `<div class="note">${esc(st.note)}</div>` : ""}
+        </div>
+        <span class="verdict ${verdictClass(r.verdict)}">${r.verdict}</span>
+      </div>
+      <div class="step-b">
+        <div class="kv"><span class="k">sent</span><span class="v mono" style="font-size:11px">@${esc(st.sender)} → @${esc(st.recipient)}</span></div>
+        <div class="kv"><span class="k">goal</span><span class="v">${esc(st.request.goal)}</span></div>
+        <div class="kv"><span class="k">summary</span><span class="v">${esc(st.request.summary)}</span></div>
+        <div class="kv"><span class="k">asked</span><span class="v"><span class="tag">${esc(st.request.action)}</span> <span class="tag">${esc(st.request.urgency)}</span>${r.chars ? ` <span class="muted mono" style="font-size:10.5px">${r.chars} chars on egress</span>` : ""}</span></div>
+        ${r.importance !== undefined ? `
+        <div class="kv"><span class="k">importance</span>
+          <span class="v">${Math.round(imp)} / 100
+            <div class="bar"><i style="width:${pct(imp)}%;background:linear-gradient(90deg,#f87171,#fbbf24,#4ade80)"></i></div>
+          </span>
+        </div>` : ""}
+        ${r.fluff_score !== undefined ? `
+        <div class="kv"><span class="k">fluff</span>
+          <span class="v">${Math.round(fluff)} / 100 signal density
+            <div class="bar"><i style="width:${pct(fluff)}%;background:${fluff < 55 ? "#f87171" : "#4ade80"}"></i></div>
+          </span>
+        </div>` : ""}
+        <div class="kv"><span class="k">verdict</span><span class="v reason">${esc(r.reason || "")}</span></div>
+        ${r.suggested ? `<div class="kv"><span class="k">rewrite</span><span class="v mono" style="font-size:11px;color:var(--merge)">${esc(r.suggested)}</span></div>` : ""}
+        ${r.retry_hint ? `<div class="kv"><span class="k">hint</span><span class="v" style="color:var(--hold);font-size:11px">${esc(r.retry_hint)}</span></div>` : ""}
+        ${r.delivery_eta ? `<div class="kv"><span class="k">next</span><span class="v mono" style="font-size:11px">${esc(r.delivery_eta)}</span></div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+  $("#trace").innerHTML = head + body;
+}
+
+async function refresh() {
+  try {
+    const s = await getJSON("/api/state");
+    STATE = s;
+    renderStats(s);
+    renderPipeline(s);
+    renderAgents(s);
+    renderSignals(s);
+    renderArtifacts(s);
+    renderConflicts(s);
+    renderRecipientTabs(s);
+  } catch (e) {
+    toast("Gateway unreachable: " + e.message);
+  }
+}
+
+async function loadScenarios() {
+  const list = await getJSON("/api/scenarios");
+  const meta = {
+    voice_note: "2,000-word wall of text vs. a fact",
+    dedup: "three agents report one outage",
+    conflict: "two agents move the same meeting",
+    night: "3 AM ideas and boundary creep",
+    version: "plan-v2 / final-v4 sprawl",
+    permissions: "guests ask for the deploy button",
+  };
+  $("#scenarios").innerHTML = Object.entries(list).map(([k, v]) => `
+    <div class="scen" data-k="${k}">
+      <div class="t"><b>${esc(v.title)}</b><span>${esc(meta[k] || v.pain)}</span></div>
+      <button class="sm">Run</button>
+    </div>
+  `).join("");
+  document.querySelectorAll(".scen").forEach((el) => {
+    el.onclick = () => runScenario(el.dataset.k);
+  });
+}
+
+async function runScenario(name) {
+  ACTIVE_SCENARIO = name;
+  toast(`Running ${name} …`);
+  try {
+    const res = await getJSON(`/api/demo/${name}`);
+    renderTrace(res);
+    await refresh();
+    const recs = Object.keys((STATE.config.recipients) || {});
+    const pending = res.steps.find((s) => s.receipt.delivery_eta);
+    if (recs.length) loadDigest(res.steps[0].recipient || recs[0]);
+    $("#trace").scrollIntoView({ behavior: "smooth", block: "start" });
+    toast(`${res.title}: ${res.steps.map((s) => s.receipt.verdict).join(" · ")}`);
+  } catch (e) {
+    toast("Scenario failed: " + e.message);
+  }
+}
+
+$("#btn-refresh").onclick = async () => { await refresh(); toast("Refreshed"); };
+$("#btn-demo").onclick = async () => {
+  toast("Spinning up the whole agent zoo …");
+  try {
+    const res = await getJSON("/api/demo");
+    renderTrace({
+      title: "Full sandbox",
+      pain: "every failure mode, one run",
+      steps: res.scenarios.flatMap((sc) => sc.steps.map((st) => ({ ...st, label: `[${sc.scenario}] ${st.label}` }))),
+    });
+    await refresh();
+    toast(`${res.status.counts.signals} signals processed`);
+  } catch (e) { toast("Demo failed: " + e.message); }
+};
+
+loadScenarios();
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

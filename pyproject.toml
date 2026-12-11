@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "diakrisis-mcp"
+version = "0.1.0"
+description = "An agent-to-agent firewall: an MCP gateway that filters, compresses and arbitrates inter-agent traffic before it reaches humans."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Diakrisis contributors" }]
+keywords = ["mcp", "agents", "gateway", "spam", "multi-agent", "ai-safety"]
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Topic :: Communications",
+  "Topic :: System :: Networking :: Firewalls",
+]
+dependencies = [
+  "mcp>=2.0",
+  "pydantic>=2.5",
+]
+
+[project.optional-dependencies]
+web = ["fastapi>=0.110", "uvicorn>=0.27", "starlette>=0.37"]
+dev = [
+  "pytest>=8",
+  "anyio>=4",
+  "httpx>=0.27",
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "starlette>=0.37",
+]
+
+[project.scripts]
+diakrisis = "diakrisis.server:main"
+
+[project.urls]
+Homepage = "https://github.com/Diakrisis-mcp/diakrisis-mcp"
+
+[tool.hatch.build.targets.wheel]
+packages = ["diakrisis"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 92
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "UP042"]
