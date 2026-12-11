@@ -382,6 +382,14 @@ and compared before being committed:
 `favicon.ico` carries 16, 32, 48 and 256px in one file. The dashboard serves all
 of these from `static/`; `assets/` holds the source and the generator.
 
+For contexts that want a photographic mark rather than a vector — a README
+banner, a slide, a store listing — `assets/logo-3d.png` is a **real render**,
+not a shaded SVG. `assets/render3d.py` builds the drum, bore, rim bevel and wire
+grid as signed-distance geometry and ray-marches it: shadows are traced by
+shadow rays, crevices darken from sampled ambient occlusion, and the wire catches
+a specular highlight because it is the only metal in the scene. It is a dev-only
+script (numpy + pillow, ~100s at 1200px); the shipped SVG needs neither.
+
 ---
 
 ## Architecture

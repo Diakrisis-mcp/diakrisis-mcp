@@ -136,14 +136,12 @@ def build(monochrome: bool = False, divisions: int = 22, tier: str = "logo.svg")
         cavity = INK
         floor_hi = floor_lo = "#FFFFFF"
         mesh = INK
-        rimline = INK
     else:
         rim_hi, rim_mid, rim_lo = RIM_HI, RIM_TOP, RIM_LO
         wall_hi, wall_lo = WALL_HI, WALL_LO
         cavity = CAVITY
         floor_hi, floor_lo = FLOOR_HI, FLOOR_LO
         mesh = MESH
-        rimline = "#E08B68"
 
     weave = mesh_weave(divisions)
 
