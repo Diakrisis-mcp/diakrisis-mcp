@@ -27,8 +27,17 @@ from .server import build_server, get_gateway
 
 __all__ = ["create_app", "run_http"]
 
-STATIC_DIR = Path(__file__).parent.parent / "static"
-ASSETS_DIR = Path(__file__).parent.parent / "assets"
+# The dashboard is shipped inside the package, so an installed wheel can serve
+# it. The repo-root fallback keeps a source checkout working without a build
+# step, which is what the tests use.
+_PKG = Path(__file__).parent
+_ROOT = _PKG.parent
+
+STATIC_DIR = _PKG / "webui"
+# The icon source ships inside the package, so an installed wheel can derive
+# its own favicon instead of 404ing. The repo-root copy is the source of truth
+# for the README; this is the copy that travels.
+ICON_SOURCE = STATIC_DIR / "logo-512.png"
 
 # The dashboard needs a 34px header icon and a tab icon, but only two logo files
 # are shipped: the full 3D render and a 512px square cut from it. Both small
@@ -221,15 +230,15 @@ _ICON_CACHE: dict[int, bytes] = {}
 
 
 def _derived_icon(size: int) -> bytes | None:
-    """Downscale assets/logo-512.png to `size` square, cached in memory.
+    """Downscale the packaged logo to `size` square, cached in memory.
 
-    Pillow is not a runtime dependency, so if it is absent the dashboard falls
-    back to the SVG-free default and the route 404s rather than crashing the
-    server. The icons are a convenience, not a contract.
+    Pillow lives in the `web` extra, which is what the dashboard needs anyway;
+    without it the route 404s and the page still renders, because a missing tab
+    icon must not take the gateway down.
     """
     if size in _ICON_CACHE:
         return _ICON_CACHE[size]
-    source = ASSETS_DIR / "logo-512.png"
+    source = ICON_SOURCE
     if not source.exists():
         return None
     try:

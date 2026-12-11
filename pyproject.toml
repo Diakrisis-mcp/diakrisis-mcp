@@ -7,7 +7,7 @@ name = "diakrisis-mcp"
 version = "0.1.0"
 description = "An agent-to-agent firewall: an MCP gateway that filters, compresses and arbitrates inter-agent traffic before it reaches humans."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Diakrisis contributors" }]
 keywords = ["mcp", "agents", "gateway", "spam", "multi-agent", "ai-safety"]
@@ -15,6 +15,8 @@ classifiers = [
   "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Communications",
   "Topic :: System :: Networking :: Firewalls",
 ]
@@ -24,7 +26,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-web = ["uvicorn>=0.27", "starlette>=0.37"]
+web = ["uvicorn>=0.27", "starlette>=0.37", "pillow>=10"]
 dev = [
   "pytest>=8",
   "anyio>=4",
@@ -40,6 +42,10 @@ Homepage = "https://github.com/Diakrisis-mcp/diakrisis-mcp"
 
 [tool.hatch.build.targets.wheel]
 packages = ["diakrisis"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"diakrisis/webui/index.html" = "diakrisis/webui/index.html"
+"diakrisis/webui/logo-512.png" = "diakrisis/webui/logo-512.png"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
