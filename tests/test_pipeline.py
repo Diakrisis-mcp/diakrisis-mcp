@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -275,6 +275,30 @@ class TestConflicts:
         recs = list(gw.store.conflicts.values())
         assert recs and recs[0]["existing_agent"] and recs[0]["challenger_agent"]
         assert recs[0]["resource"] == "calendar:architecture-review"
+
+    def test_window_follows_the_injected_clock(self, gw, monkeypatch):
+        """The conflict window must not be measured against the wall clock.
+
+        Signals are stamped with the gateway's injected clock, so if the window
+        horizon comes from the wall clock instead, the two drift apart as real
+        time passes. With the frozen test clock this made every signal age out
+        after 24 hours: the conflict gate passed in the morning and failed in
+        the afternoon, on the same commit. Ageing the wall clock here is the
+        cheapest way to reach that state without waiting a day.
+        """
+        import diakrisis.store as store_mod
+
+        gw.submit(env(goal="Move the architecture review to Tuesday 10:00.",
+                      summary="Architecture review moved to Tuesday 10:00; design sync conflict resolved.",
+                      action="schedule", touches=self.touch("tue-10:00")))
+        # pretend the process has been running for three days since
+        later = _noon() + timedelta(hours=72)
+        monkeypatch.setattr(store_mod, "_utcnow", lambda: later)
+        b = gw.submit(env(goal="Move the architecture review to Thursday 14:00.",
+                          summary="Architecture review moved to Thursday 14:00 so pricing work lands first.",
+                          action="schedule", touches=self.touch("thu-14:00")))
+        assert b.verdict is Verdict.BLOCKED
+        assert b.stage == "conflict"
 
     def test_approve_then_reject_blocks(self, gw):
         gw.submit(env(action="approve", touches=[{"resource": "doc:schema", "op": "approve"}]))

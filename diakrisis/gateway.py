@@ -141,6 +141,11 @@ class Gateway:
         # and the easiest thing to fake. One seam, used everywhere.
         self.clock = clock
 
+    def now(self) -> datetime:
+        """The gateway's own clock. Anything that compares signal timestamps to
+        a horizon has to use this, not the wall clock, or the two disagree."""
+        return _now(self.clock)
+
     # ================================================================ config
     @property
     def cfg(self) -> dict[str, Any]:
@@ -247,7 +252,9 @@ class Gateway:
         existing_artifacts = [a["name"] for a in self.store.artifacts.values()]
         existing_artifacts += [
             name
-            for s in self.store.recent_signals(hours=float(self.cfg["dedup_window_hours"]))
+            for s in self.store.recent_signals(
+                hours=float(self.cfg["dedup_window_hours"]), now=_now(self.clock)
+            )
             for name in (s.get("artifacts") or [])
             if _looks_like_filename(name)
         ]
@@ -271,7 +278,7 @@ class Gateway:
         window = float(self.cfg["conflict_window_hours"])
         peers = [
             s
-            for s in self.store.recent_signals(hours=window)
+            for s in self.store.recent_signals(hours=window, now=_now(self.clock))
             if s.get("status") in ("delivered", "queued")
         ]
         conflicts = find_conflicts(intent.touches, peers)
@@ -471,7 +478,9 @@ class Gateway:
         sim_threshold = float(self.cfg["dedup_similarity"])
         candidates = [
             s
-            for s in self.store.recent_signals(hours=window, recipient=env.recipient)
+            for s in self.store.recent_signals(
+                hours=window, recipient=env.recipient, now=_now(self.clock)
+            )
             if s.get("status") in ("delivered", "queued", "held")
             and s.get("expected_action") == env.intent.expected_action.value
         ]
@@ -598,7 +607,9 @@ class Gateway:
         pending = [
             s
             for s in self.store.recent_signals(
-                hours=float(self.cfg["dedup_window_hours"]) * 3, recipient=recipient
+                hours=float(self.cfg["dedup_window_hours"]) * 3,
+                recipient=recipient,
+                now=_now(self.clock),
             )
             if s.get("status") in ("queued", "held")
         ]
