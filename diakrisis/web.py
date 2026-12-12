@@ -34,6 +34,9 @@ _PKG = Path(__file__).parent
 _ROOT = _PKG.parent
 
 STATIC_DIR = _PKG / "webui"
+# An optional standalone showcase animation, built by assets/build_showcase.py.
+# It is not shipped in the wheel: it is documentation, not runtime.
+SHOWCASE = _ROOT / "showcase.html"
 # The icon source ships inside the package, so an installed wheel can derive
 # its own favicon instead of 404ing. The repo-root copy is the source of truth
 # for the README; this is the copy that travels.
@@ -198,6 +201,11 @@ def create_app(root: str | Path | None = None) -> Starlette:
             return Response(status_code=404)
         return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
+    async def showcase(_: Request) -> Response:
+        if not SHOWCASE.exists():
+            return Response(status_code=404)
+        return Response(SHOWCASE.read_text("utf-8"), media_type="text/html")
+
     async def api_reset(_: Request) -> JSONResponse:
         gw.store.reset()
         return JSONResponse({"ok": True, "reset": True})
@@ -206,6 +214,7 @@ def create_app(root: str | Path | None = None) -> Starlette:
         Route("/", index),
         Route("/health", health),
         Route("/icon/{size}.png", icon),
+        Route("/showcase", showcase),
         Route("/api/state", api_state),
         Route("/api/scenarios", api_scenarios),
         Route("/api/demo", api_demo_all),

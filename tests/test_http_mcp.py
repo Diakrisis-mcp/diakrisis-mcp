@@ -267,3 +267,16 @@ class TestPackaging:
         # the icon route imports Pillow; declaring it in `web` is what makes a
         # fresh `pip install diakrisis-mcp[web]` serve its own favicon
         assert "pillow" in joined
+
+
+class TestShowcase:
+    """The showcase is optional documentation, served if present."""
+
+    def test_showcase_serves_or_404s_gracefully(self, client):
+        r = client.get("/showcase")
+        # shipped in the repo, so it is present here; the assertion that matters
+        # is that either branch is a clean answer rather than a 500
+        assert r.status_code in (200, 404)
+        if r.status_code == 200:
+            assert "text/html" in r.headers["content-type"]
+            assert "Diakrisis" in r.text

@@ -206,6 +206,21 @@ Verdicts: `delivered` · `queued` · `merged` · `held` · `blocked` · `rejecte
 
 ---
 
+## See it move
+
+`showcase.html` is a single self-contained file — no build step, no network, no
+dependencies. Open it directly, or with the server running at `/showcase`.
+
+It is one animation, and it makes one point: agent traffic descends into the
+mesh as jargon, and what leaves the other side is a fact. Every number in it
+comes from `run_all` on the demo world, so the page cannot drift from the code.
+
+```bash
+python assets/build_showcase.py     # regenerates showcase.html
+```
+
+---
+
 ## Quick start
 
 ```bash
