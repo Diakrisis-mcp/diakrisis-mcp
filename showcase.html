@@ -80,17 +80,25 @@
   .pkt.good { border-color: #CBDDD1; color: #2E5741; }
   .pkt.good .tag { color: #2E5741; }
 
-  /* the sieve sits in the middle of the chute */
+  /* The sieve sits in the middle of the chute, and its size is the unit the
+     whole animation is measured in: the opening's centre is the drum's centre,
+     and the wire is 0.206 of that size below it. One number, so the geometry
+     cannot drift out of step with the picture. */
   .sieve {
+    --size: 210px;                    /* drawn size; the image is 512px */
+    --mesh-below: calc(var(--size) * 0.206);
     position: absolute; left: 50%; top: 50%;
-    width: 210px; height: 210px; margin: -105px 0 0 -105px;
-    z-index: 2;                       /* traffic passes behind the mesh */
+    width: var(--size); height: var(--size);
+    margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+    z-index: 2;
     filter: drop-shadow(0 20px 34px rgba(120,70,40,.22));
   }
   .sieve img { width: 100%; height: 100%; display: block; }
   .halo {
+    --size: 260px;
     position: absolute; left: 50%; top: 50%;
-    width: 260px; height: 260px; margin: -130px 0 0 -130px;
+    width: var(--size); height: var(--size);
+    margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
     border-radius: 50%;
     background: radial-gradient(circle, rgba(201,100,66,.20), rgba(201,100,66,0) 68%);
     animation: breathe 4.5s ease-in-out infinite;
@@ -173,7 +181,8 @@
     .stats { grid-template-columns: repeat(2, 1fr); }
     .chute { height: 400px; }
     .pkt { font-size: 10px; padding: 5px 8px; }
-    .sieve { width: 150px; height: 150px; margin: -75px 0 0 -75px; }
+    .sieve { --size: 156px; }
+    .halo { --size: 200px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -269,6 +278,10 @@
 
   // What goes in, and what it becomes. Sentence fragments, because they are
   // what agents actually send.
+  // Both lists are deliberately longer than the number of chips that can be on
+  // screen at once. With four outgoing phrases and six slots, the deck has to
+  // reshuffle mid-flight and the same chip appears twice -- which reads as a
+  // rendering bug even though it is faithful to the queue.
   const BAD = [
     ["pm", "circle back"],
     ["support", "quick thought…"],
@@ -278,6 +291,10 @@
     ["pm", "sorry to ping"],
     ["support", "same outage x3"],
     ["pm", "throwing this over"],
+    ["eng", "wanted to flag…"],
+    ["lead", "circling again"],
+    ["pm", "quick sync?"],
+    ["support", "any update?"],
   ];
 
   const GOOD = [
@@ -285,21 +302,131 @@
     ["ilya", "+2 dup merged"],
     ["dana", "blocked: deploy"],
     ["mira", "queued 09:00"],
+    ["ilya", "diff plan.md"],
+    ["dana", "held: importance 28"],
+    ["mira", "delivered: outage"],
+    ["ilya", "conflict: calendar"],
+    ["dana", "rewritten to 74 chars"],
   ];
 
   const chute = document.getElementById("chute");
-  const N = reduce ? 0 : 14;
+  const sieve = document.querySelector(".sieve");
+  const N = reduce ? 0 : 16;
 
-  // A stable ladder of lanes. Random horizontal offsets made packets land on
-  // top of each other, which is legible as "noise" for half a second and as a
-  // broken layout after that.
   // Alternating sides, so two chips at nearly the same height are never at
   // nearly the same x. This is what stops the stream reading as a pile.
   const LANES = [-1, 0.7, -0.55, 1, -0.8, 0.35, -0.2, 0.85, -0.95, 0.5, -0.7, 0.95, -0.35, 0.6];
-  const YJIT = [0, 0.42, 0.17, 0.63, 0.31, 0.55, 0.08, 0.48, 0.26, 0.58, 0.13, 0.38, 0.5, 0.22];
 
+  // Each chip does one journey: in through the top opening, out through the
+  // mesh. It does not loop continuously past the sieve -- it is absorbed at the
+  // opening and re-emitted below the wire, which is the point being made.
   const packets = [];
-  const stack = () => (window.innerWidth < 640 ? 0.72 : 0.62);
+
+  function meshPoint() {
+    // The near edge of the wire, measured from the container, in px.
+    const c = chute.getBoundingClientRect();
+    const r = sieve.getBoundingClientRect();
+    const size = r.height;
+    return {
+      x: r.left - c.left + size / 2,
+      y: r.top - c.top + size / 2 + size * 0.206,
+      size,
+    };
+  }
+
+  // ------------------------------------------------------------ the journey
+  // Two linear segments rather than one easing curve, because the two halves
+  // mean different things:
+  //
+  //   IN   0 .. 0.55   starts wide and high, converges on the opening's centre,
+  //                    and fades to nothing exactly at the wire. It never
+  //                    passes behind the drum, so it cannot clip.
+  //   OUT  0.60 .. 1   begins at the wire with no opacity at all, grows from
+  //                    0.92 to 1 while it fades in, and drops away below the
+  //                    rim so it never crosses the dark band.
+  const IN_END = 0.56;
+  // The outbound band is shorter than the inbound one on purpose: the space
+  // under the wire is only about 197px, which holds five chips comfortably and
+  // seven not at all. Measured at seven, the last chip was permanently sawn in
+  // half by the bottom edge.
+  const OUT_START = 0.62;
+  const SPREAD_TOP = 0.44;   // fraction of the chute width, at the very top
+  const SPREAD_OUT = 0.10;   // the outgoing column is narrow: only the fact
+
+  function journey(p, w, h) {
+    const m = meshPoint();
+
+    if (p.t <= IN_END) {
+      // ---- inbound: converge into the top opening ----------------------
+      const k = p.t / IN_END;                       // 0 at entry, 1 at the wire
+      const ease = Math.pow(k, 1.55);               // hang wide, then commit
+
+      // Start off-centre by the lane, arrive dead centre. The lane itself
+      // widens slightly on the way down and then snaps inward, which reads as
+      // a funnel rather than as a straight diagonal.
+      const x0 = w / 2 + p.lane * w * SPREAD_TOP;
+      const bow = Math.sin(k * Math.PI) * p.lane * w * 0.035;
+      const x = x0 + (m.x - x0) * ease + bow;
+
+      // Along the same line, from above the frame to the mouth. It stops at
+      // the top of the opening rather than plunging to the wire: a chip that is
+      // still 20% opaque while visually inside the drum reads as clipping, not
+      // as entering. It is absorbed AT the mouth.
+      const yStart = -0.10 * h;
+      // Where the journey ends. The mouth is the top edge of the opening
+      // (d = -0.42); the wire is at d = -0.16. A chip that stops at the mouth
+      // never fades at all, because its depth never leaves zero -- which is
+      // what happened when this was set to -0.42. It is absorbed partway into
+      // the mesh, at the point where it would otherwise start to overlap the
+      // far rim.
+      const MOUTH_D = -0.42;
+      const ABSORB_D = -0.26;
+      const yEnd = m.y + m.size * ABSORB_D;
+      const y = yStart + (yEnd - yStart) * ease;
+      const d = (y - m.y) / m.size;                 // signed distance from centre
+
+      // Opacity is keyed to depth inside the opening, not to the journey:
+      // solid until the mouth, then out over the throat. Keying it to k faded
+      // along the wrong axis and left a chip 58% opaque exactly where it
+      // needed to be gone.
+      const depth = Math.min(1, Math.max(0,
+        (MOUTH_D - d) / (MOUTH_D - ABSORB_D)));
+      const opacity = 1 - Math.pow(depth, 1.35);
+      const scale = 1 - 0.16 * k;
+
+      return { x, y, opacity, scale, phase: p.phase, good: false };
+    }
+
+    if (p.t < OUT_START) {
+      // ---- absorbed: nothing on screen between the two segments --------
+      return null;
+    }
+
+    // ---- outbound: emerge from the wire, not from behind the drum ------
+    const k = (p.t - OUT_START) / (1 - OUT_START);
+    const ease = Math.pow(k, 0.85);                 // drift, decelerating
+
+    const drift = p.lane * m.size * SPREAD_OUT;
+    const x = m.x + drift * (0.35 + 0.65 * ease);
+
+    // Starts a clear half-chip below the wire and only ever moves down, so it
+    // cannot overlap the dark rim above it even at the instant it appears.
+    // Starting exactly on the wire put a chip's top edge 3px from it, which
+    // reads as touching rather than emerging.
+    const startGap = 26;
+    const y = m.y + startGap + (h - m.y) * ease;
+
+    // Arrives from nothing (opacity 0 at the wire, full by a third of the way)
+    // and leaves into nothing: a chip that reaches the bottom edge still fully
+    // opaque is cut in half by the frame, which reads as a layout fault rather
+    // than as traffic leaving. The last 46px is a fade, not a clip.
+    const leave = Math.min(1, (h - y) / 46);
+    const opacity = Math.min(1, k / 0.30) * Math.max(0, leave);
+    // and grows into itself
+    const scale = 0.92 + 0.08 * Math.min(1, k / 0.45);
+
+    return { x, y, opacity, scale, phase: p.phase, good: true };
+  }
 
   for (let i = 0; i < N; i++) {
     const el = document.createElement("div");
@@ -307,110 +434,96 @@
     chute.appendChild(el);
     packets.push({
       el,
-      t: i / N,                              // progress 0..1
-      speed: 0.00135 + (i % 4) * 0.00016,    // varied but never overlapping
-      lane: LANES[i % LANES.length],         // deterministic, spread out
-      yjit: YJIT[i % YJIT.length],           // offset along the chute
+      // stagger the start so the stream is continuous from the first frame
+      t: (i / N) * 1.05 - 0.02,
+      // One speed for every chip. Varied speeds let two chips drift into each
+      // other over a couple of minutes and then sit exactly on top of each
+      // other -- measured at 97% overlap. With a single speed the train keeps
+      // its spacing forever, and the rhythm comes from the lane instead.
+      speed: 0.0024,
+      lane: LANES[i % LANES.length],
       phase: (i * 2.399) % (Math.PI * 2),
     });
   }
 
-  function place(p, w, h) {
-    const inner = chute.clientHeight;
-    const midX = w / 2;
-    // The per-packet offset is what keeps chips off shared rows; a periodic
-    // sine jitter put identical phases on identical lines.
-    const y = ((p.t + p.yjit * 0.06) % 1.12) * inner;
+  function style(p, good) {
+    // free the phrase this chip was carrying, so it can be reused after the
+    // chip has gone rather than while it is still visible
+    if (p.text) (p.good ? nextGood : nextBad).release(p.text);
 
-    // Before the mesh the traffic is wide and messy; after it, a narrow,
-    // orderly column. This is the entire visual thesis of the piece.
-    // Before the mesh the traffic starts wide and funnels toward the centre, so
-    // the eye follows it into the sieve. After the mesh it is a tight column,
-    // because only the fact survives.
-    const spread = p.t < SIEVE_Y
-      ? 0.04 + 0.50 * Math.pow(1 - p.t / SIEVE_Y, 1.25)
-      : 0.018;
-    const jitter = reduce ? 0 : Math.sin(p.phase + p.t * 9) * 8 * (p.t < SIEVE_Y ? 1 : 0.2);
-    let x = midX + p.lane * w * spread + jitter;
-
-    // Keep every chip fully inside the frame. Text that slides off the edge
-    // looks like a rendering fault, not like overflow.
-    const half = p.el.getBoundingClientRect().width / 2 + 12;
-    x = Math.min(Math.max(x, half), w - half);
-
-    let scale = 1, opacity = 1;
-    if (p.t < SIEVE_Y) {
-      // approaching: fade in from the top, and thin out as it nears the mesh
-      opacity = Math.min(1, p.t / 0.10) * (0.62 + 0.38 * (1 - p.t / SIEVE_Y));
-    } else {
-      // leaving: dim and shrink, because only the fact survives
-      const k = (p.t - SIEVE_Y) / (1 - SIEVE_Y);
-      opacity = 1 - k * 0.75;
-      scale = 1 - k * 0.12;
-    }
-
-    p.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale}) rotate(${p.t < SIEVE_Y ? p.lane * 1.2 : 0}deg)`;
-    p.el.style.opacity = opacity.toFixed(3);
-    p.el.classList.toggle("good", p.t > SIEVE_Y);
+    const [who, text] = (good ? nextGood : nextBad).take();
+    p.text = text;
+    p.good = good;
+    p.el.innerHTML = good
+      ? `<span class="tag">→ ${who}</span>${text}`
+      : `<span class="tag">${who}</span>${text}`;
+    p.el.classList.toggle("good", good);
   }
 
-  // A packet is coarse until it crosses the mesh. Past it, the *same* transit
-  // resumes as the fact that survived -- not more junk. Showing junk on the far
-  // side was the one thing this animation must not do.
-  // Draw from a shuffled queue rather than at random, so the same chip does not
-  // appear twice in a row. Repetition is the tell that an animation is fake.
+  // Draw from a shuffled queue rather than at random, and never hand out a
+  // phrase that is already on screen. A shuffled deck alone still repeats when
+  // it reshuffles mid-flight, and two identical chips side by side reads as a
+  // copy-paste bug rather than as a busy queue.
   function deck(list) {
     let pool = [];
-    return () => {
-      if (!pool.length) {
-        pool = list.slice();
-        for (let i = pool.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [pool[i], pool[j]] = [pool[j], pool[i]];
+    const live = new Set();
+    return {
+      take() {
+        for (let attempt = 0; attempt < 40; attempt++) {
+          if (!pool.length) {
+            pool = list.filter((item) => !live.has(item[1]));
+            for (let i = pool.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+          }
+          const pick = pool.pop();
+          if (pick && !live.has(pick[1])) { live.add(pick[1]); return pick; }
         }
-      }
-      return pool.pop();
+        return list[Math.floor(Math.random() * list.length)];
+      },
+      release(text) { live.delete(text); },
     };
   }
   const nextBad = deck(BAD);
   const nextGood = deck(GOOD);
 
-  function style(p, fresh) {
-    const [who, text] = fresh ? nextBad() : nextGood();
-    p.el.innerHTML = fresh
-      ? `<span class="tag">${who}</span>${text}`
-      : `<span class="tag">→ ${who}</span>${text}`;
-    p.el.classList.toggle("good", !fresh);
-    p.rewritten = !fresh;
-  }
-
-  packets.forEach(p => style(p, true));
+  packets.forEach(p => style(p, false));
 
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(48, now - last);
     last = now;
     const w = chute.clientWidth;
+    const h = chute.clientHeight;
+
     for (const p of packets) {
+      const before = p.t;
       p.t += p.speed * dt;
 
-      // the crossing: coarse text becomes a fact, once per transit.
-      // style() first: the horizontal clamp in place() needs the new width.
-      if (p.t >= SIEVE_Y && !p.past) { p.past = true; style(p, false); }
+      // arriving at the wire: swap the label once, at the moment of crossing
+      if (before <= IN_END && p.t > IN_END) style(p, true);
 
-      if (p.t > 1.06) {
-        p.t = -0.04;
-        p.past = false;
-        style(p, true);
-        // rotate the lane rather than reshuffling: same spacing, new position
+      if (p.t > 1.04) {
+        p.t = -0.03;
+        style(p, false);
         p.lane = LANES[(LANES.indexOf(p.lane) + 3) % LANES.length];
       }
-      place(p, w);
+
+      const st = journey(p, w, h);
+      if (!st) { p.el.style.opacity = 0; continue; }
+
+      const half = p.el.getBoundingClientRect().width / 2 + 12;
+      const x = Math.min(Math.max(st.x, half), w - half);
+
+      p.el.style.opacity = st.opacity.toFixed(3);
+      p.el.style.transform =
+        `translate(${x}px, ${st.y}px) translate(-50%, -50%) scale(${st.scale.toFixed(3)})`;
     }
     requestAnimationFrame(frame);
   }
   if (!reduce) requestAnimationFrame(frame);
-  else packets.forEach(p => p.el.style.display = "none");
+  else packets.forEach(p => (p.el.style.display = "none"));
 
   // ------------------------------------------------------------- gate list
   const gatesEl = document.getElementById("gates");
