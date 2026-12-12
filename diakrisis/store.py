@@ -172,9 +172,24 @@ class GatewayStore:
             return sig
 
     def recent_signals(
-        self, hours: float = 48, recipient: str | None = None, status: str | None = None
+        self,
+        hours: float = 48,
+        recipient: str | None = None,
+        status: str | None = None,
+        now: datetime | None = None,
     ) -> list[dict[str, Any]]:
-        cutoff = _utcnow() - timedelta(hours=hours)
+        """Signals created inside the last `hours`, newest first.
+
+        `now` is the caller's clock, and it should always be passed when the
+        caller has one. Signals are stamped with the gateway's injected clock,
+        so measuring the window against the wall clock instead makes the window
+        move independently of the timestamps: with a frozen test clock, every
+        signal ages out of the window as real time passes, and the conflict and
+        dedup gates stop firing partway through the day. That is a real fault,
+        not only a test artefact — a queue replaying old signals would have
+        every one of them silently fall out of the conflict window.
+        """
+        cutoff = (now or _utcnow()) - timedelta(hours=hours)
         out = []
         for sig in self._state["signals"].values():
             try:

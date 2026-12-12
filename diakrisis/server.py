@@ -151,7 +151,9 @@ def build_server(root: str | Path | None = None) -> MCPServer:
             return {"error": exc.errors()[0]["msg"]}
         peers = [
             s
-            for s in gw.store.recent_signals(hours=float(gw.cfg["conflict_window_hours"]))
+            for s in gw.store.recent_signals(
+                hours=float(gw.cfg["conflict_window_hours"]), now=gw.now()
+            )
             if s.get("status") in ("delivered", "queued")
         ]
         found = find_conflicts([touch], peers)
