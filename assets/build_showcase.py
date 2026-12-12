@@ -21,7 +21,8 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "showcase.html"
-LOGO = ROOT / "diakrisis" / "webui" / "logo-512.png"
+LOGO = ROOT / "diakrisis" / "webui" / "logo-512.png"   # square, transparent
+MARK = ROOT / "assets" / "logo-3d.png"                # the mark's own aspect
 
 # --- real output of run_all on the seeded demo world ---------------------
 NUMBERS = {
@@ -49,21 +50,55 @@ STAGES = [
 ]
 
 
-def logo_b64(size: int = 96) -> str:
-    with Image.open(LOGO) as im:
-        im = im.convert("RGBA").resize((size, size), Image.LANCZOS)
+# The sieve is drawn at 210 CSS px. Embedding it at 96px upscaled it 2.2x on a
+# normal display and 4.4x on a retina one, which is why it looked like mush.
+# It is embedded at the source resolution (512) and let the browser downscale.
+# WebP rather than PNG: at this size PNG costs 205 KB and WebP 47 KB for the
+# same pixels, and the whole file is base64-inlined, so a byte is worth 1.33.
+LOGO_PX = 512
+LOGO_MIME = "image/webp"
+
+
+def _webp(im: Image.Image, quality: int = 92) -> str:
     buf = io.BytesIO()
-    im.save(buf, format="PNG", optimize=True)
+    im.save(buf, format="WEBP", quality=quality, method=6)
     return base64.b64encode(buf.getvalue()).decode()
+
+
+def logo_b64() -> str:
+    """The sieve, embedded at source resolution rather than scaled down."""
+    with Image.open(LOGO) as im:
+        im = im.convert("RGBA")
+        if im.size != (LOGO_PX, LOGO_PX):
+            im = im.resize((LOGO_PX, LOGO_PX), Image.LANCZOS)
+        return _webp(im)
+
+
+def mark_b64(width: int = 320) -> str:
+    """The header mark, cropped to its own aspect.
+
+    Squaring it first left the sieve small inside a field of empty pixels, so
+    the header looked like a blurry smudge no matter what resolution it was.
+    """
+    with Image.open(MARK) as im:
+        im = im.convert("RGBA")
+        height = round(width * im.height / im.width)
+        return _webp(im.resize((width, height), Image.LANCZOS))
 
 
 def build() -> str:
     logo = logo_b64()
+    mark = mark_b64()
     stages_json = ",\n".join(
         f'      {{"id":"{sid}","title":"{title}","blurb":"{blurb}"}}'
-        for sid, (_, title, blurb) in enumerate(STAGES)
+        for _, (sid, title, blurb) in enumerate(STAGES)
     )
-    return TEMPLATE.replace("__LOGO__", logo).replace("__STAGES__", stages_json)
+    return (
+        TEMPLATE.replace("__LOGO__", logo)
+        .replace("__MIME__", LOGO_MIME)
+        .replace("__MARK__", mark)
+        .replace("__STAGES__", stages_json)
+    )
 
 
 TEMPLATE = r"""<!doctype html>
@@ -106,7 +141,8 @@ TEMPLATE = r"""<!doctype html>
 
   /* ---------------------------------------------------------------- head */
   header { display: flex; align-items: center; gap: 14px; margin-bottom: 42px; }
-  header img { width: 52px; height: 52px; filter: drop-shadow(0 3px 6px rgba(120,70,40,.18)); }
+  header img { width: 60px; height: auto; display: block;
+               filter: drop-shadow(0 3px 7px rgba(120,70,40,.18)); }
   header .name { font-size: 19px; font-weight: 600; letter-spacing: -0.2px; }
   header .sub { font-size: 12px; color: var(--faint); letter-spacing: 0.1px; margin-top: 1px; }
 
@@ -253,7 +289,7 @@ TEMPLATE = r"""<!doctype html>
 <div class="wrap">
 
   <header>
-    <img src="data:image/png;base64,__LOGO__" alt="">
+    <img src="data:__MIME__;base64,__MARK__" alt="">
     <div>
       <div class="name serif">Diakrisis</div>
       <div class="sub">an agent-to-agent firewall</div>
@@ -274,7 +310,7 @@ TEMPLATE = r"""<!doctype html>
   <div class="chute" id="chute" aria-hidden="true">
     <div class="halo"></div>
     <div class="aperture"></div>
-    <div class="sieve"><img src="data:image/png;base64,__LOGO__" alt=""></div>
+    <div class="sieve"><img src="data:__MIME__;base64,__LOGO__" alt=""></div>
     <div class="gate-label" id="gateLabel">schema</div>
   </div>
 
@@ -394,7 +430,7 @@ __STAGES__
 
     // Keep every chip fully inside the frame. Text that slides off the edge
     // looks like a rendering fault, not like overflow.
-    const half = p.el.getBoundingClientRect().width / 2 + 10;
+    const half = p.el.getBoundingClientRect().width / 2 + 12;
     x = Math.min(Math.max(x, half), w - half);
 
     let scale = 1, opacity = 1;
